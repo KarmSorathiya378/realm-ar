@@ -1,0 +1,68 @@
+@font-face{font-family:Teko;src:url(/teko.woff2)}@font-face{font-family:Barlow;src:url(/barlow-condensed.woff2)}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{color-scheme:dark;--a:#ff5b20;--edge:max(5vw,env(safe-area-inset-left),24px);font:18px Barlow,Arial,sans-serif;color:#fbf9f2;background:#0b0d11}
+body{margin:0;overscroll-behavior:none;user-select:none}
+[hidden]{display:none!important}
+#home,#game,#gl,#cam,#sim,#fx,#damage{position:fixed;inset:0;width:100%;height:100%;overflow:hidden}
+#home{background:linear-gradient(0deg,#08080bd9,transparent 22%,transparent 80%,#100a0938),linear-gradient(90deg,#08090c66,transparent 67%),url(/cover.webp) center 33%/cover;display:flex;flex-direction:column;justify-content:space-between;padding:max(4vh,env(safe-area-inset-top)) var(--edge) max(4vh,env(safe-area-inset-bottom));overflow:auto}
+header,footer,.row,.brand,.kicker,#top,#bottom,.split{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.brand{font:1.6rem/1 Teko;letter-spacing:2px;padding-top:5px}
+.brand svg{color:var(--a);margin-top:-6px}.brand i{font:15px Barlow;letter-spacing:1px;border:1px solid #ffffff88;padding:1px 5px;margin:-6px 0 0 -4px}
+button,input,select{font:inherit;color:inherit;background:#141518b8;border:1px solid #ffffff45;border-radius:3px;min-height:44px;padding:0 16px}
+button{display:flex;align-items:center;justify-content:center;gap:14px;cursor:pointer;letter-spacing:1px;text-transform:uppercase;touch-action:manipulation;transition:background .15s,border-color .15s}
+button:active{transform:scale(.97)}
+button:disabled{opacity:.55;cursor:default}
+@media(hover:hover){button:hover{background:#3b3632;border-color:#fff}.hot:hover{background:#ff8547}}
+header button,#exit{width:44px;padding:0;background:#0c0b0be0;font-size:23px}
+svg{display:block;flex-shrink:0}
+#menu{width:min(385px,41vw);margin:24px 0}
+.kicker,footer,#info,.eyebrow{font: bold 12px/1.5 monospace;letter-spacing:2px}
+.kicker{justify-content:flex-start;gap:14px;letter-spacing:3px}
+em,footer i{display:inline-block;background:var(--a);width:38px;height:3px}
+footer i{width:8px;height:8px;margin-right:6px;box-shadow:0 0 14px var(--a)}
+footer{color:#ddd;letter-spacing:1px;font-size:12px}
+h1,h2{font:clamp(105px,min(16vw,25vh),245px)/.82 Teko,Impact,sans-serif;letter-spacing:-.035em;margin:3vh 0 2vh;transform:skew(-7deg);transform-origin:bottom left}
+span,.eyebrow{color:var(--a)}
+.buttons{display:grid;gap:10px}
+.buttons button{height:clamp(48px,7vh,68px);justify-content:start;font-size:1.12rem;padding:0 22px;letter-spacing:1.5px;background:#151618da}
+.buttons button:hover{border-color:#ff8444}
+.buttons b:last-child{margin-left:auto}
+.hot,.buttons .hot{background:var(--a);color:#120f0b;border:none;font-weight:bold;clip-path:polygon(0 0,100% 0,100% calc(100% - 13px),calc(100% - 13px) 100%,0 100%)}
+dialog{padding:26px;border:1px solid #ffffff40;border-top:3px solid var(--a);width:min(94vw,440px);background:linear-gradient(145deg,#252327,#0f1013 75%);color:white;max-height:94dvh;overscroll-behavior:contain}
+dialog::backdrop{background:#06080bbd;backdrop-filter:blur(9px)}
+h2{font-size:52px;line-height:1;margin:16px 0 0;text-transform:uppercase}
+p{font:16px/1.45 Arial;color:#dfdede;margin:10px 0 16px}
+dialog button,select,input{width:100%;margin-top:10px}
+label{display:block;margin-top:15px;color:#ccc;letter-spacing:.6px}
+input,select{color:white;font-size:18px;user-select:text}
+#close{width:38px;min-height:36px;margin:0;font:24px Arial}
+.split{border-bottom:1px solid #ffffff1f;padding:8px 0}
+.split button{margin:0;width:auto}
+#badge svg,#invite svg{width:min(240px,100%);height:auto;margin:auto}
+output{position:fixed;bottom:10%;left:50%;transform:translateX(-50%);padding:12px;background:#191b22;text-align:center;z-index:20}
+#error{color:#ffa275;margin-top:8px}
+#game{touch-action:none;background:#121822}
+#cam{object-fit:cover}
+#sim{background:linear-gradient(#131b2b66,#15141d99),url(/cover.webp) 57% center/cover;filter:grayscale(.85) brightness(.55)}
+#damage{pointer-events:none;opacity:0;box-shadow:inset 0 0 15vmin #ff1800;transition:opacity .35s}
+#top,#bottom{position:absolute;left:var(--edge);right:var(--edge);text-shadow:0 2px 6px #000;font:26px Teko}
+#top{top:max(12px,env(safe-area-inset-top))}#bottom{bottom:max(10px,env(safe-area-inset-bottom));font-size:32px;pointer-events:none}
+#top button{font:16px Barlow;padding:0 10px}
+#info,#notice{position:absolute;top:65px;width:100%;text-align:center;text-shadow:0 1px 5px black,0 1px 3px black;pointer-events:none}
+#notice{top:26%;font:clamp(23px,5vh,46px) Teko}
+.round{position:absolute;border-radius:50%;width:66px;height:66px;padding:0;background:#10131a94;bottom:68px;border:2px solid #ffffffaa;touch-action:none}
+#shield{left:var(--edge)}#reload{right:calc(var(--edge) + 105px)}#fire{width:90px;height:90px;right:var(--edge);background:#ff511cb0;border:3px solid #ffca9b;box-shadow:0 0 0 5px #ff650044}
+#fire svg{width:44px;height:44px}
+@media(orientation:portrait){
+#home{background:linear-gradient(0deg,#090a0d 8%,#09090ddb 35%,transparent 68%),url(/cover.webp) 78% 0/auto 73% no-repeat,#09090b}
+#menu{margin:auto 0 4vh;width:min(100%,400px)}h1{font-size:min(32vw,17vh);margin:20px 0 6px}
+.kicker{font-size:11px}footer{font-size:10px}.buttons button{max-height:58px}#info{font-size:11px;letter-spacing:.4px}
+}
+@media(max-height:550px){
+#home{padding-block:12px}#menu{margin:6px 0}h1{font-size:23vh;margin:12px 0 4px}.buttons{gap:6px}.buttons button{height:12vh;min-height:37px;font-size:17px}
+header button{min-height:36px;width:38px}.kicker,footer{font-size:10px}
+#top{top:6px}#info{top:50px}.round{bottom:52px;width:56px;height:56px}#fire{width:74px;height:74px}#reload{right:calc(var(--edge) + 88px)}#bottom{bottom:0}
+}
+@media print{body>*:not(dialog),dialog>*:not(#badge){display:none!important}dialog{position:static;border:0;background:white}#badge svg{width:16cm}}
+
+@media(max-width:400px){.brand{gap:5px;font-size:23px}.brand svg{width:30px}header button{width:36px;min-height:36px}.row{gap:6px}#top{left:12px;right:12px}} @media(max-height:450px){dialog{padding:12px 18px}dialog button{min-height:38px}h2{font-size:37px}p{font-size:14px;margin:6px 0}}

@@ -1,19 +1,16 @@
 # REALM AR
 
-Mobile-first camera arena beta for 1–4 players. Open in Safari or Chrome over HTTPS, use landscape, and remain stationary in a clear space. Camera and motion permissions are optional for drones. Frames are processed locally. Room codes, nicknames, actions and game state go to the server. Rooms expire after one hour and are purged on later room creation.
+[Play on Higgsfield](https://realm-ar.higgsfield.app)
+
+The current WebSocket game is in **live/**. The root project is the earlier HTTP implementation, retained for development history. The live game has no dependency on ChatGPT Sites.
 
 ## Play
+Open in a mobile browser over HTTPS. Stay stationary in a clear space. In Solo practice choose camera or simulation, then turn the phone or drag to aim. Hold fire for a burst, tap shield to block incoming pulses and reload to refill 16 shots. Desktop shortcuts are Space, S and R.
 
-- Solo practice is a 60-second drone challenge. Drag or rotate to aim. Hold Fire, use Reload and tap Shield to block incoming pulses. Desktop shortcuts are Space, R and S.
-- Create a room and share the code or QR invite. Each participant should enable the camera or select simulation before the host starts. Drone duel uses moving avatars and respawns. Last standing gives each player one life. Ties use remaining HP for duels and KOs for last standing.
-- Badge duel uses a different printed QR marker per player from the lobby. Put each marker on a stationary surface and face it toward other cameras. The decoder reads one visible marker at a time. No face or body recognition, depth sensing or persistent world mapping.
+For multiplayer, create a room, send an invite or share the six-character code. Each person chooses camera or simulation before the host starts. Drone Duel has respawns, Last Standing has one life and Badge Duel tracks one printed rival QR marker at a time. Print each marker from its own lobby and place it on a stationary surface. Use only game markers with consenting friends. A dropped socket reconnects automatically while the page stays open.
 
-## Run
+## Development
+The live folder mirrors the deployed client, game logic and room controller with a portable Worker entry point. Run node live/tests/rules.mjs to exercise all three rule sets. To serve with Cloudflare Wrangler, change directory to live and run wrangler dev. The marketplace cover is hosted on the production game. The existing browser engine contains Three.js, jsQR, qrcode-generator and the original rig from src/rig.js. Browser assets are bundled locally, camera frames stay on-device.
 
-Use Node 22.13+ or 24. Run npm ci, then npm run dev and open http://127.0.0.1:3000. Local rooms live in memory. npm test runs room integration tests. npm run build generates a single Cloudflare Worker bundle and npm run validate checks its exports. The deployed Worker needs a D1 binding named DB with drizzle/0000_rooms.sql applied. The build uses .openai/hosting.json when supplied by Sites, otherwise a blank local manifest.
-
-## Beta limits
-
-The server validates membership, health, cooldowns, timing and scores. Client-side hit reports are trusted. The client uses frequent HTTP polling and optimistic concurrency, so latency varies. Use private friend matches. Before a public competitive launch, add abuse controls, anti-cheat, reconnect persistence, load testing and a wider physical device test matrix. The original energy effects simulate projectiles visually and use instant hit checks.
-
-Three.js, jsQR, qrcode-generator and Fontsource assets are bundled during build. See the respective package licenses in node_modules. No reference footage is distributed.
+## Limits
+Drone location is a game simulation relative to each camera. No physical person tracking or room mesh. Hit selection is client reported. The server checks membership, targets, timers, damage, cooldowns and results. Designed for casual play, without ranked anti-cheat. Nicknames and room state are shared with participants. No microphone or GPS access.

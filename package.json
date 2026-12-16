@@ -1,0 +1,19 @@
+{
+  "name": "realm-ar",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource/barlow-condensed": "5.2.6",
+    "@fontsource/teko": "5.2.6",
+    "esbuild": "0.25.10",
+    "jsqr": "1.4.0",
+    "qrcode-generator": "1.4.4",
+    "three": "0.180.0"
+  }
+}

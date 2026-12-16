@@ -4,7 +4,7 @@ import * as logic from "./logic.js"
 type Seat={key:string,seen:number}
 type State={players:Seat[],expiry:number,start:number,done:boolean}
 export class Room extends DurableObject<Env>{
- async fetch(request:Request){
+ override async fetch(_request:Request){
   const pair=new WebSocketPair()
   if(this.ctx.getWebSockets().length>=12)return new Response('Full',{status:429})
   this.ctx.acceptWebSocket(pair[1])
@@ -27,7 +27,7 @@ export class Room extends DurableObject<Env>{
   if(s.players.length)await this.ctx.storage.setAlarm(Date.now()+(s.start&&!s.done?500:5000))
   else await this.ctx.storage.delete('arena')
  }
- async webSocketMessage(ws:WebSocket,msg:string|ArrayBuffer){
+ override async webSocketMessage(ws:WebSocket,msg:string|ArrayBuffer){
   if(typeof msg!=='string'||msg.length>700){ws.close(1009);return}
   let a
   try{a=JSON.parse(msg)}catch{return}
@@ -47,7 +47,7 @@ export class Room extends DurableObject<Env>{
   if(!prev.key)for(const other of this.ctx.getWebSockets())if(other!==ws&&other.deserializeAttachment()?.key===key)other.close(1000,'Replaced')
   await this.broadcast(logic.applyAction(s,key,a) as State)
  }
- async alarm(){
+ override async alarm(){
   const t=Date.now()
   let s=await this.read()
   const connected=new Set<string>()

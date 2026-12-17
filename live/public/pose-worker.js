@@ -114,9 +114,13 @@ function bodyWorker(){
  }
 }
 async function startMatching(){
- const match=await loadMatcher(),segment=bodyWorker()
+ const match=await loadMatcher()
+ let segment
  self.onmessage=async({data})=>{
   try{
+   // Setup needs only a face. Defer the large optional model and graphics
+   // context until countdown so it cannot starve linking on slower phones.
+   if(data.reference&&!segment)segment=bodyWorker()
    const pose=await match(data,segment)
    postMessage({seq:data.seq,pose,compact:data.compact},pose.mask?[pose.mask.buffer]:[])
   }catch{postMessage({error:true})}

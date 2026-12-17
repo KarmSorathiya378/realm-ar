@@ -1,5 +1,5 @@
 import {crop} from './scene.js'
-import {acquire,freshAge,maxAge,stillVisible} from './player.js'
+import {acquire,duplicate,freshAge,maxAge,stillVisible} from './player.js'
 import {onTorso} from './pose.mjs'
 
 export function canTag(observation,now){
@@ -45,7 +45,8 @@ export function createTracker(matching=false){
  let status={status:'search'},running=false,started=0,seq=0,previousFrame=-1,version=0
  let process=filterPose(),job=0,ready=false,stopped=false,accept,reject
  let worker,timer,retries=0,slow=0,stalls=0,reduced=false
- let enroll=false,reference=null,collect=acquire()
+ let enroll=false,reference=null,collect=acquire(),target='',direction=0
+ let book=Object.create(null)
  const surface=()=>document.createElement('canvas')
  let saved=surface(),queued=surface()
  const patch=surface()
@@ -53,7 +54,7 @@ export function createTracker(matching=false){
  const lens=patch.getContext('2d',{willReadFrequently:true})
  const loaded=new Promise((ok,no)=>{accept=ok;reject=no})
  function clear(){
-  version++;process=filterPose();collect=acquire();previousFrame=-1
+  version++;process=filterPose();collect=acquire(direction);previousFrame=-1
   if(matching){saved.width=queued.width=canvas.width=patch.width=0;patch.width=11}
   if(ready)status={status:'search'}
  }
@@ -92,20 +93,24 @@ export function createTracker(matching=false){
    if(job!==version)return
    const delay=performance.now()-started
    slow=delay>(matching?200:260)?slow+1:0
-   if(slow>=3&&(data.compact||matching))reduced=true
+   if(!enroll&&slow>=3&&(data.compact||matching))reduced=true
    // One slow frame (for example during a resize or when loading WASM)
    // must not disable body tracking for the remainder of the round.
    stalls=delay>650?stalls+1:0
    if(stalls>=4&&retries===0)return fail()
    if(matching){
     if(enroll){
-     const candidate=delay<=600?data.pose:{status:'slow'}
+     const candidate=delay<=2100?data.pose:{status:'slow'}
+     if(candidate.face&&Math.abs(candidate.face.roll||0)<9&&duplicate(candidate.face.vector,book)){
+      collect=acquire(direction);status={status:'duplicate',progress:0};return
+     }
      const state=collect(candidate.face,started)
      if(state.reference){
-      reference=state.reference;enroll=false;clear()
+      book[target]=state.reference
+      reference=book;enroll=false;direction=0;clear()
       status={status:'paired'}
      }else status=candidate.face?state:{status:candidate.status,progress:0}
-     status.expires=started+680
+     status.expires=performance.now()+1800
      return
     }
     // A confirmed comparison already has independent evidence from setup.
@@ -127,7 +132,10 @@ export function createTracker(matching=false){
   if(running&&t-started>3500){fail();return status}
   if(matching&&!reference&&!enroll)return {status:'search'}
   if(!running&&t-started>=76&&video.currentTime!==previousFrame){
-   const W=matching?(reduced?448:576):(reduced?193:257)
+   const compact=reduced&&!enroll
+   // Keep face sampling geometry identical to setup. Changing resolution
+   // mid-round can shift a small face enough to lose its association.
+   const W=matching?576:(reduced?193:257)
    const H=matching?Math.max(160,Math.round(W*h/w)):(reduced?113:161)
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
    try{
@@ -138,7 +146,7 @@ export function createTracker(matching=false){
      queued.getContext('2d',{willReadFrequently:true}).drawImage(canvas,0,0)
     }
     job=version;started=t;previousFrame=video.currentTime;running=true
-    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact:reduced,reference},[rgba.buffer])
+    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact,reference,tilt:enroll?direction:0},[rgba.buffer])
    }catch{fail()}
   }
   if(status.expires<t)status={status:'search'}
@@ -158,21 +166,29 @@ export function createTracker(matching=false){
    return stillVisible(read(saved,0,0,saved.width,saved.height),read(video,...crop(video,w,h)),face,strict)
   }catch{return false}
  }
- function hit(video,w,h,x,y){
+ function tag(video,w,h,x,y){
   const a=sample(video,w,h)
   if(!reference||!a.matched||!a.head||!canTag(a,performance.now())||!onTorso(a,x,y))return null
   const f=a.head,strict=performance.now()-a.captured>freshAge
   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict))return null
   if(!compare(video,w,h,x,y,.034*h/w,.034,false,strict))return null
   const age=Math.ceil(performance.now()-a.captured)
-  return age>=0&&age<=maxAge?age:null
+  return age>=0&&age<=maxAge?{age,target:a.target}:null
  }
  function forget(){
-  reference?.fill(0);reference=null;enroll=false;clear()
+  for(const v of Object.values(book))v.fill(0)
+  book=Object.create(null);reference=null;enroll=false;direction=0;clear()
  }
  start()
- return {sample,clear,loaded,hit,forget,
-  enroll(){forget();enroll=true},
+ return {sample,clear,loaded,tag,forget,
+  hit(...args){return tag(...args)?.age??null},
+  enroll(id='Friend',tilt=0){
+   if(!tilt||id==='Friend')forget()
+   target=id;direction=tilt;reference=null;enroll=true;clear()
+  },
+  wait(){enroll=false;direction=0;reference=null;clear()},
+  play(){enroll=false;direction=0;reference=Object.keys(book).length?book:null;clear()},
+  linked(id){return !!book[id]},
   get paired(){return !!reference},
   retry(){if(!stopped&&status.status==='failed'){retries=1;start()}},
   stop(){stopped=true;forget();dispose();status={status:'stopped'};canvas.width=0;reject(Error('Stopped'))}

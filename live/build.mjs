@@ -16,7 +16,7 @@ for(const [file,hash] of [
 }
 await rm(out,{recursive:true,force:true})
 await mkdir(out)
-for(const file of ['index.html','icon.svg','client.js','tracker.js','visible.js','player.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
+for(const file of ['index.html','icon.svg','client.js','tracker.js','visible.js','player.js','rules.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
  await cp(new URL(file,dir),new URL(file,out))
 }
 // Self-host pinned inference assets. No external script or image service.

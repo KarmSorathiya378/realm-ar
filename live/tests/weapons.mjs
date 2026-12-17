@@ -17,16 +17,16 @@ function timer(emit){
 function match(weapon){
  let state=setup([])
  function cmd(id,op,t,extra={},ok=true){
-  const action={op,t,...extra}
+  const action={op,t,roster:state.roster,round:state.start,...extra}
   assert.equal(validateAction(state,id,action).ok,ok,op+' at '+t)
   if(ok)state=applyAction(state,id,action)
   return state.players[0]
  }
  cmd('1','create',1,{weapon})
  cmd('2','join',2)
- cmd('1','ready',3,{matching:'local-face-v1'});cmd('2','ready',4,{matching:'local-face-v1'})
- cmd('1','pair',4,{target:'Echo',roster:state.roster})
- cmd('2','pair',4,{target:'Nova',roster:state.roster})
+ cmd('1','ready',3,{matching:'guided-v2'});cmd('2','ready',4,{matching:'guided-v2'})
+ cmd('1','link',4)
+ cmd('2','pair',4,{target:'Nova'});cmd('1','pair',4,{target:'Echo'})
  cmd('1','start',5)
  return cmd
 }

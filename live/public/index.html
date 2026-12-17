@@ -1,10 +1,10 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name=theme-color content="#101011"><title>REALM — AR Arena</title><link rel="stylesheet" href="/style.css"><meta property="og:title" content="REALM AR"><meta property="og:image" content="/cover.webp"><meta property="og:description" content="Play a live camera duel with a friend in the same room. No printed markers."><link rel="icon" href="/icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"></head>
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name=theme-color content="#101011"><title>REALM — AR Arena</title><link rel="stylesheet" href="/style.css"><meta property="og:title" content="REALM AR"><meta property="og:image" content="/cover.webp"><meta property="og:description" content="Play live camera battles with up to six friends. Free for all, teams or solo practice."><link rel="icon" href="/icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"></head>
 <body>
 <main id=home>
 <header><div class=brand><svg viewBox="0 0 48 38" width="44"><path fill="currentColor" d="M0 34 16 4H46L36 23H26l7 11H21L11 17h19l2-4H21L10 34Z"/></svg> REALM <i>AR</i></div>
 <div class=row><button id=fullscreen aria-label="Full screen"><svg width="21" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button><button id=sound aria-label="Toggle sound"></button><button id=help aria-label="How to play">?</button></div></header>
 <section id=menu>
-<div class=kicker><em></em> CAMERA ARENA</div>
+<div class=kicker><em></em> CAMERA ARENA &nbsp; / &nbsp; 2–6 PLAYERS</div>
 <h1>REALM<span>.</span></h1>
 <div class=buttons>
 <button id=create class=hot><b data-icon=users></b>Create room <b data-icon=arrow></b></button>
@@ -12,16 +12,17 @@
 <button id=train><b data-icon=fire></b>Solo practice <b data-icon=arrow></b></button>
 <button id=practice><b data-icon=play></b>Camera check <b data-icon=arrow></b></button>
 </div></section>
-<footer><div><i></i> AR ARENA &nbsp; / &nbsp; SEASON 01</div><div id=record>02 PLAYERS</div></footer>
+<footer><div><i></i> LIVE CAMERA ARENA</div><div id=record>2–6 PLAYERS</div></footer>
 </main>
 <section id=game hidden>
 <video id=cam autoplay muted playsinline></video>
 <section id=pairing hidden aria-label="Automatic player matching">
  <header><button id=cancelPair aria-label="Leave setup">×</button><strong id=pairName></strong><b id=pairStatus></b></header>
+ <div id=poseCue hidden></div>
  <div id=guide><div id=linkMeter></div></div>
  <div class=pairBar>
   <div><b id=direction></b><small id=pairNote></small></div>
-  <button id=rescan hidden>Rescan</button>
+  <button id=rescan hidden>Lobby</button>
   <button id=retryPair class=hot hidden>Retry</button>
   <button id=start class=hot hidden>Start match</button>
  </div>
@@ -29,6 +30,8 @@
 <canvas id=rangeLayer hidden></canvas><canvas id=gl></canvas><canvas id=fx></canvas><div id=damage></div>
 <div id=top><button id=exit aria-label="Match menu">II</button><strong id=score></strong></div>
 <button id=resetAim aria-label="Center aim">Center</button><div id=info></div><div id=notice></div>
+<div id=feed hidden aria-live=polite></div>
+<section hidden id=elimination><div id=killer></div><strong id=deathTitle></strong><div id=revive></div><button id=showBoard>Standings</button></section>
 <div id=bottom>
  <div id=health></div>
  <button id=weapon aria-label="Change firing mode">

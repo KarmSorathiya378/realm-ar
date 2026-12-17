@@ -1,75 +1,123 @@
 import {profile,reloadTime,eligible,advance} from '../public/weapons.js'
 import {maxAge} from '../public/player.js'
-export const meta={game:'REALM AR',minPlayers:2,maxPlayers:2}
-const ids=['Nova','Echo']
+import {seats,protocol,validTime,enemies,canLink,winner} from '../public/rules.js'
+export const meta={game:'REALM AR',minPlayers:2,maxPlayers:seats.length}
 function spawn(p){
- return {...p,hp:100,score:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0}
+ return {...p,hp:100,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
 }
 export function setup(players){
- return {mode:'duel',roster:0,players:players.map((id,i)=>spawn({id:ids[i],key:id,name:ids[i],seen:0,ready:false})),start:0,end:0,done:false,expiry:0}
+ return {mode:'duel',minutes:3,teams:false,points:[0,0],roster:0,linking:false,focus:null,tilt:0,
+  players:players.map((key,i)=>spawn({id:seats[i],key,name:seats[i],team:i%2,seen:0,ready:false,links:[],paired:false})),
+  start:0,end:0,done:false,expiry:0,kill:null}
 }
-const no=error=>({ok:false,error})
+const no=error=>({ok:false,error}),yes={ok:true}
+const validConfig=a=>validTime(a.minutes)&&['duel','royale'].includes(a.mode)&&typeof a.teams==='boolean'
 export function validateAction(r,id,a){
  if(!a||!Number.isFinite(a.t))return no('Invalid packet')
- let p=r.players.find(q=>q.key===id)
- if(a.op==='create')return r.players.length?no('Code occupied. Try again.'):{ok:true}
+ const p=r.players.find(q=>q.key===id),host=p&&p===r.players[0],lobby=!r.start&&!r.linking
+ if(a.op==='create'){
+  if(r.players.length)return no('Code occupied. Try again.')
+  return validConfig({minutes:3,teams:false,mode:'duel',...a})?yes:no('Choose a mode and 1–30 whole minutes')
+ }
  if(!p&&a.op==='join'){
   if(!r.players.length)return no('Room not found')
-  if(r.players.length>=2)return no('Room full')
-  if(r.start)return no('Round already started')
-  return {ok:true}
+  if(!lobby)return no('Roster locked. Ask the host to reopen the lobby.')
+  if(r.players.length>=seats.length)return no('Room full')
+  return yes
  }
  if(!p)return no('Session expired')
- if(a.op==='ready')return a.matching==='local-face-v1'?{ok:true}:no('Refresh to use the current matching mode')
- if(['join','leave','tick'].includes(a.op))return {ok:true}
- if(a.op==='pair'||a.op==='unpair'){
-  return !r.start&&a.roster===r.roster&&r.players.length===2&&r.players.every(q=>q.ready)&&r.players.some(q=>q!==p&&q.id===a.target)
-   ?{ok:true}:no('Link the current player')
+ if(a.op==='join'||a.op==='leave'||a.op==='tick')return yes
+ if(a.op==='ready')return lobby&&a.matching===protocol?yes:no('Refresh to use the current matching mode')
+ if(a.op==='settings')return host&&lobby&&validConfig(a)?yes:no('Only the host can set match rules in the lobby')
+ if(a.op==='team'){
+  const q=r.players.find(q=>q.id===a.target)
+  if(a.swap){
+   const second=r.players.find(o=>o.id===a.swap)
+   return lobby&&host&&r.teams&&q&&second&&second.team!==q.team?yes:no('Select two opposing players')
+  }
+  return lobby&&r.teams&&q&&(host||p===q)&&r.players.filter(u=>u.team!==q.team).length<3?yes:no('Team full or locked')
  }
- if(a.op==='start')return !r.start&&p===r.players[0]&&r.players.length===2&&r.players.every(q=>q.ready&&q.paired)
-  ?{ok:true}:no('Wait for both phones to link')
- if(a.op==='reset')return r.done&&p===r.players[0]?{ok:true}:no('Host only')
- if(!r.start||r.done||a.t<r.start||a.t>=r.end||!p.hp||!Number.isSafeInteger(a.seq)||a.seq<=p.seq)return no('Inactive')
-
+ if(a.op==='link')return host&&lobby&&a.roster===r.roster&&canLink(r)?yes:no('Wait for everyone to get ready')
+ if(a.op==='back')return host&&!r.start&&r.linking?yes:no('Host only')
+ if(a.op==='pair')return r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
+  a.target!==p.id&&!p.links.includes(a.target)?yes:no('Link the current player')
+ if(a.op==='start')return host&&!r.start&&r.linking&&!r.focus&&a.roster===r.roster&&canLink(r)&&r.players.every(q=>q.paired)
+  ?yes:no('Wait for every camera to link')
+ if(a.op==='reset')return r.done&&host?yes:no('Host only')
+ if(!r.start||r.done||a.t<r.start||a.t>=r.end||!p.hp||!Number.isSafeInteger(a.seq)||a.seq<=p.seq||
+  a.round!==r.start||a.roster!==r.roster)return no('Inactive')
  const gun=profile(p.weapon)
  const cycling=p.reload>0&&a.t<p.reload
  const ammo=p.reload&&!cycling?gun.capacity:p.ammo
- if(a.op==='shield'&&a.t>=p.next)return {ok:true}
- if(a.op==='reload'&&!cycling&&ammo<gun.capacity)return {ok:true}
+ if(a.op==='shield'&&a.t>=p.next)return yes
+ if(a.op==='reload'&&!cycling&&ammo<gun.capacity)return yes
  if(a.op==='fire'&&ammo&&!cycling&&eligible(p,a.t,gun.interval)){
-  if(!a.target)return {ok:true}
-  if(a.roster===r.roster&&a.round===r.start&&Number.isInteger(a.age)&&a.age>=0&&a.age<=maxAge&&
-   p.paired&&r.players.some(q=>q.paired&&q.id===a.target&&q.key!==id))return {ok:true}
+  if(a.target==null)return yes
+  const q=r.players.find(q=>q.id===a.target)
+  if(q?.hp&&enemies(r,p,q)&&p.paired&&q.paired&&p.links.includes(q.id)&&
+    Number.isInteger(a.age)&&a.age>=0&&a.age<=maxAge)return yes
  }
  return no('Inactive')
 }
+function clearLinks(r){
+ r.roster++;r.linking=false;r.focus=null;r.tilt=0
+ for(const p of r.players){p.links=[];p.paired=false}
+}
+function nextFocus(r){
+ for(const p of r.players)p.paired=p.links.length===r.players.length-1
+ const next=r.players.find(q=>r.players.some(p=>p!==q&&!p.links.includes(q.id)))
+ if(r.focus!==next?.id)r.tilt=next?(Math.random()<.5?-1:1):0
+ r.focus=next?.id||null
+}
+function roomName(r,requested,slot){
+ const base=String(requested||'').replace(/[^a-z0-9 _-]/gi,'').trim().slice(0,12)||slot
+ let name=base,i=2
+ while(r.players.some(p=>p.name.toLowerCase()===name.toLowerCase()))name=base.slice(0,9)+' '+i++
+ return name
+}
 export function applyAction(state,id,a){
- const r={...state,players:state.players.map(q=>({...q}))}
+ const r={...state,points:[...state.points],players:state.players.map(q=>({...q,links:[...q.links]}))}
  let p=r.players.find(q=>q.key===id),t=a.t
- if(a.op==='create'){r.mode=a.mode==='royale'?a.mode:'duel';r.expiry=t+3600000}
+ if(a.op==='settings'||a.op==='create'){
+  r.mode=a.mode||'duel';r.minutes=a.minutes||3;r.teams=!!a.teams
+  if(a.op==='create')r.expiry=t+3600000
+ }
  if(!p&&['create','join'].includes(a.op)){
-  const slot=ids.find(i=>!r.players.some(q=>q.id===i))
-  p=spawn({id:slot,key:id,weapon:profile(a.weapon).id,name:String(a.name||'').replace(/[^a-z0-9 _-]/gi,'').trim().slice(0,12)||slot,ready:false,seen:t})
-  r.players.push(p)
-  r.roster=(r.roster||0)+1
-  for(const q of r.players)q.paired=false
+  const slot=seats.find(i=>!r.players.some(q=>q.id===i))
+  const team=Number(r.players.filter(q=>q.team===0).length>r.players.length/2)
+  p=spawn({id:slot,key:id,team,weapon:profile(a.weapon).id,name:roomName(r,a.name,slot),ready:false,seen:t,links:[]})
+  r.players.push(p);clearLinks(r)
  }
  if(p)p.seen=t
- if(a.op==='ready')p.ready=true
- if(a.op==='pair'||a.op==='unpair')p.paired=a.op==='pair'
- if(a.op==='leave'||a.op==='reset'){
-  r.roster=(r.roster||0)+1
-  for(const q of r.players)q.paired=false
+ if(a.op==='team'){
+  const q=r.players.find(q=>q.id===a.target)
+  if(a.swap)r.players.find(o=>o.id===a.swap).team=q.team
+  q.team=1-q.team
  }
- if(a.op==='leave')r.players=r.players.filter(q=>q!==p)
- if(a.op==='reset'){r.done=false;r.start=0;r.end=0;r.players=r.players.map(spawn)}
- if(a.op==='start'){r.start=t+3300;r.end=r.start+90000;r.players=r.players.map(spawn)}
+ if(a.op==='ready')p.ready=true
+ if(a.op==='link'){clearLinks(r);r.linking=true;nextFocus(r)}
+ if(a.op==='pair'){p.links.push(a.target);nextFocus(r)}
+ if(a.op==='back')clearLinks(r)
+ if(a.op==='leave'){
+  r.players=r.players.filter(q=>q!==p)
+  // Keep surviving links during a round. No new seats until a reset.
+  if(!r.start)clearLinks(r)
+ }
+ if(a.op==='reset'){
+  clearLinks(r);r.done=false;r.start=r.end=0;r.kill=null;r.points=[0,0]
+  r.players=r.players.map(q=>spawn({...q,ready:false}));r.expiry=t+3600000
+ }
+ if(a.op==='start'){
+  r.linking=false;r.start=t+3300;r.end=r.start+r.minutes*60000
+  r.expiry=r.end+600000;r.players=r.players.map(spawn)
+ }
  if(r.start&&!r.done){
-  for(let q of r.players){
+  for(const q of r.players){
    if(q.reload&&t>=q.reload){q.reload=0;q.ammo=profile(q.weapon).capacity}
-   if(q.respawn&&t>=q.respawn){q.respawn=0;q.hp=100;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0}
+   if(q.respawn&&t>=q.respawn){
+    q.respawn=0;q.hp=100;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0;q.by=null
+   }
   }
-
   if(a.op==='shield'){p.shield=t+2300;p.next=t+10000;p.seq=a.seq}
   const gun=profile(p?.weapon)
   if(a.op==='reload'){p.reload=t+reloadTime(gun,p.ammo);p.seq=a.seq}
@@ -79,16 +127,20 @@ export function applyAction(state,id,a){
    const q=r.players.find(u=>u.id===a.target&&u!==p&&u.hp&&u.shield<=t)
    if(q){
     q.hp=Math.max(0,q.hp-gun.damage)
-    if(!q.hp){p.score++;p.streak++;q.streak=0;if(r.mode!=='royale')q.respawn=t+2800}
+    if(!q.hp){
+     p.score++;p.streak++;r.points[p.team]++;q.streak=0;q.deaths++;q.by=p.name;q.reload=0
+     r.kill={n:(r.kill?.n||0)+1,from:p.name,to:q.name,t}
+     if(r.mode!=='royale')q.respawn=t+3000
+    }
    }
   }
-  r.done=t>=r.end||r.players.length<2||(r.mode==='royale'&&r.players.filter(q=>q.hp).length<=1)
+  const remaining=r.players.filter(q=>q.hp||r.mode!=='royale')
+  r.done=t>=r.end||(r.teams?new Set(remaining.map(q=>q.team)).size<2:remaining.length<2)
  }
  return r
 }
 export function isGameOver(r){
- const [a,b]=[...r.players].sort((x,y)=>r.mode==='royale'?y.hp-x.hp||y.score-x.score:y.score-x.score||y.hp-x.hp)
- return r.done?{over:true,winner:a&&(!b||a.hp!==b.hp||a.score!==b.score)?a.id:null}:{over:false}
+ return r.done?{over:true,winner:winner(r)}:{over:false}
 }
 export function viewFor(r,id){
  return {...r,me:r.players.find(q=>q.key===id)?.id,players:r.players.map(({key,seen,...q})=>q)}

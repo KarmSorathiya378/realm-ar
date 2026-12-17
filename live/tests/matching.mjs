@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {acquire,choose,visiblePlayer,stillVisible,maxAge} from '../public/player.js'
+import {acquire,choose,identify,duplicate,visiblePlayer,stillVisible,maxAge} from '../public/player.js'
 import {onPart} from '../public/visible.js'
 import {createTracker} from '../public/tracker.js'
 
@@ -29,6 +29,27 @@ for(const [t,who] of [[0,f],[200,f],[300,null],[400,f],[600,f],[800,face(.78)],[
  assert.equal(scan(who,t).reference,undefined)
 }
 assert.equal(scan(f,2400).reference,ref)
+
+// A bystander standing still or leaning in the wrong direction never links.
+for(const dir of [-1,1]){
+ const next=acquire(dir)
+ let t=0
+ const observe=(roll,who=f)=>next({...who,roll},t+=180)
+ for(let i=0;i<9;i++)assert.equal(observe(0).reference,undefined)
+ for(let i=0;i<4;i++)assert.equal(observe(-dir*18).reference,undefined)
+ observe(dir*18);observe(dir*20)
+ assert.equal(observe(0,face(.82)).reference,undefined)
+ for(let i=0;i<5;i++)observe(0)
+ observe(dir*19);observe(dir*20);observe(0)
+ assert.equal(observe(0).reference,ref)
+}
+const roster={Nova:ref,Echo:other.vector}
+assert.equal(identify([f,other],roster).id,'Nova')
+assert.equal(identify([{...f,x:.18},{...other,x:.5}],roster).id,'Echo')
+assert.equal(identify([face(.39)],roster).status,'multiple')
+assert.equal(identify([face(2)],roster).status,'different')
+assert.equal(duplicate(face(.7).vector,roster),true)
+console.log('Directed movement, static face rejection, duplicate links and multi-player assignment OK')
 
 // Identical body masks and colors must never suffice to associate a player.
 const w=150,h=80,mask=new Float32Array(w*h)
@@ -121,7 +142,7 @@ try{
  assert.equal(shoot(),null)
  workers[1].emit()
  frame(match())
- assert.equal(workers[1].job.reference,ref)
+ assert.equal(workers[1].job.reference.Friend,ref)
  assert.equal(shoot(),0)
  now+=maxAge+1
  assert.equal(shoot(),null)

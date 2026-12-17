@@ -12,22 +12,76 @@ function distance(a,b){
  return Number.isFinite(sum)?Math.sqrt(sum):Infinity
 }
 
-export function acquire(){
- let first=null,count=0,start=0,last=0
+// Start upright, tilt in the requested direction, then return upright.
+// The same descriptor must follow the entire movement.
+export function acquire(direction=0){
+ let first=null,count=0,start=0,last=0,stage=0,holds=0
+ function reset(){first=null;count=stage=holds=0}
  return (face,time)=>{
+  if(time-last>(direction?2600:650)||first&&time-start>34000)reset()
   if(!face||!Number.isFinite(distance(face.vector,face.vector))){
-   first=null;count=0
+   if(!direction)reset()
    return {status:'search',progress:0}
   }
-  if(!first||time-last>650||distance(first.vector,face.vector)>.39||
-    Math.hypot(first.x-face.x,first.y-face.y)>.115){
-   first=face;start=time;count=0
+  const roll=face.roll||0
+  // A rolled face produces a noisier embedding. Use the neutral reading
+  // for the actual link. A turn must stay in frame and end on that face.
+  if(first){
+   const turned=stage>0&&Math.abs(roll-(first.roll||0))>=8
+   // Tilt frames supply motion only. Require the same upright face
+   // on both sides, and a tightly bounded displacement during the tilt.
+   const shift=Math.hypot(first.x-face.x,first.y-face.y)
+   const sameSize=face.w>=first.w*.58&&face.w<=first.w*1.60
+   if(!sameSize||shift>(turned?.09:.14)||(!turned&&distance(first.vector,face.vector)>.40))reset()
+  }
+  if(!first){
+   if(direction&&Math.abs(roll)>9)return {status:'level',progress:0}
+   first=face;start=time
   }
   last=time;count++
-  const progress=Math.min(1,(time-start)/510,count/4)
-  if(progress<1)return {status:'confirm',progress}
+  if(!stage){
+   const progress=Math.min(1,(time-start)/510,count/4)
+   if(progress<1)return {status:'confirm',progress:progress*(direction?.4:1)}
+   if(direction)stage=1
+  }
+  if(stage===1){
+   const angle=direction*(roll-(first.roll||0))
+   holds=angle>=10?holds+1:0
+   if(holds>=2){stage=2;holds=0}
+   return {status:'tilt',progress:stage===2?.8:.4+Math.min(.3,Math.max(0,angle)*.015)}
+  }
+  if(stage===2){
+   holds=Math.abs(roll-(first.roll||0))<8?holds+1:0
+   if(holds<2)return {status:'return',progress:.85}
+   if(distance(first.vector,face.vector)>.40){reset();return {status:'search',progress:0}}
+  }
   return {status:'paired',reference:first.vector}
  }
+}
+
+export function duplicate(vector,book){
+ return Object.values(book).some(other=>distance(vector,other)<=.48)
+}
+
+// Compare across both axes. Each face must identify one unique player,
+// and that player may not match two people in the current scene.
+export function identify(faces,book){
+ const options=[]
+ let ambiguous=false
+ for(const [id,reference] of Object.entries(book)){
+  const result=choose(faces,reference)
+  if(result.status==='multiple'){ambiguous=true;continue}
+  if(!result.face)continue
+  const d=distance(reference,result.face.vector)
+  if(Object.entries(book).some(([key,v])=>key!==id&&distance(v,result.face.vector)<Math.max(.48,d+.085))){
+   ambiguous=true;continue
+  }
+  options.push({id,face:result.face})
+ }
+ if(!options.length)return {status:!faces.length?'search':ambiguous?'multiple':'different'}
+ const cost=f=>Math.abs(f.x-.5)+Math.max(0,f.y-.52,.5-f.y-f.h*3)*.55
+ options.sort((a,b)=>cost(a.face)-cost(b.face))
+ return {status:'single',...options[0]}
 }
 
 export function choose(faces,reference){

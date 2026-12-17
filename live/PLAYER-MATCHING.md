@@ -6,7 +6,7 @@ Research and engineering plan, 17 December 2026
 
 | Area | Finding | Implication for REALM |
 | --- | --- | --- |
-| Match setup | The [Light Wars AR guide](https://lightwarsar.com/how-to-play/) describes a host, nearby discovery or a room code, camera and motion access, up to four in free-for-all and six in teams. Its [store listing](https://apps.apple.com/us/app/light-wars-ar-laser-tag-party/id6508168951) describes a private server room and an internet connection. | Network membership establishes who can take part. A server seat alone says nothing about who occupies a pixel. Keep the two-player limit until every extra seat can be distinguished. |
+| Match setup | The [Light Wars AR guide](https://lightwarsar.com/how-to-play/) describes a host, nearby discovery or a room code, camera and motion access, up to four in free-for-all and six in teams. Its [store listing](https://apps.apple.com/us/app/light-wars-ar-laser-tag-party/id6508168951) describes a private server room and an internet connection. | Network membership establishes who can take part. A server seat alone says nothing about who occupies a pixel. Bind each visible match to its own seat and prohibit friendly fire. |
 | Sensing | The developer’s [privacy policy, sections 2.2–2.4](https://lightwarsar.com/privacy-policy/) describes local image processing, motion and compass input, active location use, optional depth and nearby signals, estimated person positions and distances, body landmarks and coarse clothing color counts for the chest and legs. | Body detection, association with a player and checking a hit are separate problems. A person detector alone solves only the first. |
 | Association | The same policy describes a short-lived local color summary, a similarity score sent to the server and optional research diagnostics. It gives no exact matching equations, model weights, device-specific fallbacks, or measured accuracy for bystanders and peeks. | Light Wars AR explicitly excludes facial geometry. REALM uses its own opt-in on-device face comparison to support same-color outfits and head-only peeks. No face data is sent to a server. |
 | Feel | [Version history](https://apps.apple.com/ae/app/light-wars-ar-laser-tag-party/id6508168951) describes revisions to recoil, optics, hand placement, tracers, sound, hit fairness and thermal behavior. | Sample independently of weapon rendering. Use the same projected aim point for feedback and scoring. Keep weapon cadence while vision catches up. |
@@ -21,34 +21,26 @@ A similar shirt could act like the linked player, particularly when only the bys
 
 ## Implementation
 
-1. Both players agree to local face matching. On each phone only one face should be in view during setup. The first stable, centered face becomes the reference for this round. The host can start when both clients report a link. Friend practice starts automatically. Anyone who linked the wrong person should rescan before starting or exit and restart practice.
-2. Each camera compares new faces to its fixed reference, including when someone reappears after cover. The room has two seats. The app cannot prove that the person in front of the camera owns the other seat.
+1. Everyone opts in. The host locks the roster. Each participant in turn tilts their head as prompted and returns upright while the other phones link that person. The roster is limited to six. A replacement or a return to the lobby resets the links.
+2. Each camera compares its new observations with separate local references. A single face must match one seat unambiguously. The sight selects a visible target. Team, HP and shield rules apply on the server. The game cannot prove the person who follows the cue owns that phone.
 3. An inner face region can register without a torso. A second worker estimates visible body pixels on that same frame. Ambiguous matches and missing observations suppress damage. A wall is never filled in using the last known position. See [model details](MODEL.md) for thresholds and fallback behavior.
 4. The trigger stays responsive while searching. Live image checks at the face and the sight guard against changes during inference. The room server enforces membership, the current roster and round, health, shield, age, cadence and ammunition. Hits are client-reported.
 5. Clear the reference at round end, on rescan, on player replacement or on leaving. Never add the reference to room messages, browser storage or analytics.
 
-## Browser test results
+## Multiplayer validation
 
-These are engineering checks on 17 December 2026. They used Chromium with real matching models, local game servers and simulated rear-camera streams. Two stock portraits were drawn over matching red clothing patches. For a peek, a solid block covered the body. The smaller view used a scaled portrait. Two copies of a single face tested ambiguity. No camera images are included in this repository. These are controlled checks, not an estimate of accuracy in the field.
+The current tests exercise room capacity, host-only settings, a synchronized timer, six concurrent shooters, target identity, protected teammates, full-team swaps, one-life elimination, three-second respawns, host migration, disconnect, rejoin and rematch. The same room test ran on one in-memory server and two local server instances sharing Redis.
 
-| Check | Observed result |
-| --- | --- |
-| One-phone Friend practice | In an 11-shot sequence, six expected tags and five expected misses. Both the bystander alone and a centered bystander with the linked face to one side scored zero. Swapping their positions registered the linked player. |
-| Two browser clients in one shared room | Create, join, opt in, auto-link, rescan, host start, countdown and exit worked. The two-client test used the low-graphics path with camera inference enabled. |
-| Eight multiplayer shots | Four tags for the linked face, peek, torso and small face. Four misses for the same-color bystander, covered torso, blank wall and duplicate face. The target ended at 20 HP. The firing player had 22 rounds. |
-| UI at 640 × 320, 740 × 360 and 844 × 390 | The create and join dialogs originally overflowed by 27 pixels on the shortest view. With the fields side by side the measured overflow was zero. Home, Friend settings, room forms, lobby, linked screen and gameplay controls passed bounds and center-tap checks. |
-| Slow tracking | Early runs lost valid tags between frames. One slow model startup could also break body scoring. Added an extra live comparison for steady views and separated body inference from face matching. The eight-shot result above is from the rerun. |
-| 3D rendering under load | An initial run with software WebGL missed a torso shot while the body mask was late. Reducing idle weapon redraws let the next run score all six expected hits and reject all five misses. The tracker still had some face-only frames. |
-| Automated checks | The production build and all seven test scripts passed, including backgrounding, stale frames, worker recovery, wrong roster, rematch, shooting, reloading and reconnect. |
+Browser checks use Chromium and simulated camera input. Scenes use stock portraits, colored patches, cover and a directed movement in the input feed. No camera images are published. One camera client linked two simulated opponents, registered separate eliminations and reopened the lobby. A separate run verified the player’s own elimination and standings. Checks at 640, 740 and 844 pixels wide covered the six-player lobby. Automated results do not measure real-world accuracy. Three camera tabs on the same test machine overloaded it and one renderer crashed. The individual camera and multiplayer server checks have different resource requirements.
 
 ## Remaining issues players may notice
 
-- **First link can be wrong.** A passerby alone in the guide during setup could be linked. Keep only your friend in view. A photograph, reflection or lookalike can also fool the model. There is no liveness or ownership check.
-- **A face must remain readable.** A phone covering the face, the back of a head, hair alone or a hand through a doorway may produce no tag. A very short peek can occur between frames. Poor light, movement, camera noise and distance reduce reliability.
-- **Body coverage varies.** A slow or unsupported segmentation worker leaves face-only scoring. The mask can miss limbs, join nearby people or spill onto an obstacle. There is no depth map. The HUD uses a face-only label when the body model is unavailable.
-- **First use takes time.** The face scripts, weights and selected WASM runtime total about 8.5 MB before compression. The optional body pass can load about 11 MB more. Low-memory phones may warm up, throttle or lose camera access.
-- **Room reliability depends on hosting.** Without Redis, players routed to different function instances may see a missing room. A fresh room can help. For deployment configuration see the [README](../README.md).
-- **Camera check and Friend do different things.** Camera check detects people in general. To check player-specific scoring with one phone, choose Solo practice → Friend.
+- **Linking takes time.** Each person gets one turn. If one camera misses a turn, keep the phone level and repeat the head tilt. The host can go back to the lobby. A bystander imitating the challenge, animated replay or moving photo can still fool it. Ask everyone in view for consent.
+- **The face must be readable.** A phone across the eyes, the back of a head or a hand alone cannot reliably identify a player. A brief peek can occur between camera checks. Dim light and rapid movement reduce reliability.
+- **Coverage varies.** A slow or unsupported segmentation worker leaves face-only scoring. The mask may miss limbs or merge people. Only one target is scored per shot. The game never uses a stored location to award damage through a wall.
+- **First use takes time.** The face scripts, weights and selected WASM runtime total about 8.5 MB before compression. The optional body pass can load about 11 MB more after linking. Pinned models and runtime files have a seven-day browser cache policy. Browser storage pressure can evict them.
+- **Room reliability depends on hosting.** Without Redis, separate function instances cannot share a room. Long matches need reconnect support across function lifetimes. Configure a Redis connection in Vercel as described in the [README](../README.md).
+- **Camera check** is a general detector. Test actual matching in Solo practice → Friend.
 
 ## Field acceptance
 

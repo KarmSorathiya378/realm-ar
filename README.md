@@ -1,6 +1,6 @@
 # REALM AR
 
-Your surroundings are the play space. Hold your phone in landscape for a 60-second solo drill or a 90-second two-player duel. Both use a live camera feed.
+Your surroundings are the play space. Play in landscape for solo practice or host a live camera match for two to six people. Free for all and teams both support respawns and one life.
 
 ## Deploy on Vercel
 
@@ -8,25 +8,29 @@ Your surroundings are the play space. Hold your phone in landscape for a 60-seco
 
 1. Import **KarmSorathiya378/realm-ar** from **main**. Keep the repository root as the Root Directory and choose **Other** if Vercel asks for a framework. The checked-in vercel.json builds with `npm run build` and serves `dist`.
 2. For reliable multiplayer across server instances, connect a Redis database near the function region. Set the server-only environment variable `REDIS_URL` to its Redis connection string, preferably `rediss://...`. Use the TCP connection string with credentials, not the REST endpoint. The database must allow GET, SET, DEL, EVAL, PUBLISH and SUBSCRIBE. Redeploy after changing environment variables. Never commit secrets.
-3. Open the HTTPS deployment in a phone browser. For multiplayer, share the public production URL with the second phone. Both devices need access to the same deployment.
+3. Open the HTTPS deployment in a phone browser. For multiplayer, share the public production URL with everyone playing. All devices need access to the same deployment.
 
-**You can try a two-player game without Redis.** Rooms then live in memory on one server instance. Keep both tabs open. Joining retries twice if the room is missing. A different instance or a server restart can make the room unavailable. For public play, set `REDIS_URL` to let instances share room state. Solo practice and Camera check run entirely on the device. The game serves its own assets. There is no external game host, embed or hosting badge.
+**You can try a match without Redis.** All two to six connections must land on the same server instance. Keep the game open on every phone. Joining retries up to four times if the room is missing. A different instance or a server restart can make the room unavailable. For public play, set `REDIS_URL` to let instances share room state. Solo practice and Camera check run entirely on the device. The game serves its own assets. There is no external game host, embed or hosting badge.
 
 ## Play
 
 - **Solo practice → Plates** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 30 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
-- **Solo practice → Friend** runs a 60-second drill with one phone and a consenting friend. Choose Friend, read the notice and allow matching. Center your friend’s face in the guide. Once the camera links, the countdown begins automatically. A hit earns 100 points. Each practice mode has its own high score.
-- **[Camera check](https://realm-ar.vercel.app/?check=1)** previews general body detection. Green corners can appear on any person. This mode has no face matching or scoring. Tap × to close the camera.
-- **Live duel** takes two consenting players in the same private space. Create a room and share the invite link or six-character room code. Both players enable face matching. Face each other with phones below chin level and keep only your friend inside the camera view. Both phones link automatically. If the wrong person was in view, use **Rescan**. The host taps **Start match**. Live Duel includes respawns. Last Standing gives each player one life.
+- **Solo practice → Friend** runs a 60-second drill with a consenting friend. Center their face and ask them to tilt toward the indicated shoulder, then straighten. Each hit earns 100 points.
+- **Camera check** previews general body detection without player matching or scoring.
+- **Create room** lets a host select 1–30 whole minutes, free for all or teams, and respawns or one life. Copy the invitation or share the six-character code. Other players choose **Join room**. Everyone plays in the same clear, private space.
+- **Lobby** shows the host with a star. Players may switch sides while space is available. The host can move people or swap two full teams’ members by tapping both team labels. Each team has up to three seats. The host can edit the timer and format in **Rules**.
+- **Link players** is available to the host once everyone has agreed and enabled their cameras. The roster then locks. When your name appears on your phone with an arrow, look toward the others, start upright, tilt your head toward the indicated shoulder for a second, then straighten. Repeat until the prompt moves on. Other players keep your face in their guides with phones level. Everyone takes one turn. The host can return to the lobby to invite someone else or redo setup.
+- **Start match** begins a synchronized countdown. In respawns, a player who reaches zero HP returns after three seconds with 1.2 seconds of protection. In one life, eliminated players can follow the standings but cannot shoot, reload, shield or respawn. The last player or team wins. The clock can also end the match. Friendly fire is disabled.
+- **Standings** are accessible from pause and elimination. The clock keeps running. The next remaining player becomes host after a host leaves. The host can reopen the lobby after results. Each new round requires fresh camera consent and linking.
 - Choose the **R7 rifle** for the tube sight or the **V9 SMG** for faster bursts. The game remembers your selection for the next match. Both players can choose independently.
 - Hold either **Fire** button in Auto. Tap the bottom weapon strip to switch between Auto and Single. Tap the sight above right Fire to toggle aiming, or hold and release it for a quick look. The circular arrow reloads early. An empty magazine triggers a longer reload. The shield is available in multiplayer.
 - Keyboard controls are Space to fire, B to change fire mode, Q for sights, R to reload and S for shield.
 
 See the [research, timing comparison and test procedure](live/HANDLING.md).
 
-Only play in a clear area with the consent of everyone in view. Friend and multiplayer compare visible faces with a temporary face reference on each phone. The first stable face in the guide is assumed to be the friend. Camera images and face measurements stay local. The app clears its reference when the round ends, when you rescan or when you leave. Choose Plates for practice without face matching.
+Only play in a clear area with the consent of everyone in view. Friend and multiplayer compare visible faces with a temporary face reference on each phone. Upright readings before and after the directed tilt must match, and the same face cannot occupy two local slots. Camera images and face measurements stay local. The app clears its reference when the round ends, when you rescan or when you leave. Choose Plates for practice without face matching.
 
-You can fire while searching. Misses spend ammunition. Green corners show the measured target. Both the face and the part under the sight need to be visible. A clear face above cover can qualify even if the whole shirt is hidden. If you see **Face only**, the body model is unavailable or still loading. Lookalikes, photos, reflections, poor light, distance, occlusion and fast movement can cause errors.
+You can fire while searching. Misses spend ammunition. Green corners mark the current visible target. Blue allies cannot take friendly fire. Both the face and the part under the sight need to be visible. A clear face above cover can qualify even if the whole shirt is hidden. If you see **Face only**, the body model is unavailable or still loading. Lookalikes, photos, reflections, poor light, distance, occlusion and fast movement can cause errors.
 
 See [research, implementation plan and field checks](live/PLAYER-MATCHING.md) and [model details](live/MODEL.md).
 
@@ -46,4 +50,4 @@ The locally served sound bank combines edited CC0 recordings from [Gunshots by k
 
 Use Node 22 or 24. Run `npm ci`, `npm test`, `npm run build` and `npm run dev`. Open http://127.0.0.1:3000 on the same computer. Camera access on phones needs HTTPS. Local development uses one in-memory room server unless REDIS_URL is supplied. To test separate servers, use a disposable Redis database and run `TEST_REDIS_URL=redis://127.0.0.1:6379 npm test`.
 
-The active client is in [live/public](live/public) and the Node WebSocket endpoint is [api/ws.js](api/ws.js). The room service uses atomic state changes and Redis pub/sub to share updates across instances. Idle room records expire after 90 seconds without a write. The server validates membership, cooldowns and scores. Hit detection is client-reported for casual play. The older root prototype and Worker entry points are excluded from this deployment.
+The active client is in [live/public](live/public) and the Node WebSocket endpoint is [api/ws.js](api/ws.js). The room service uses atomic state changes and Redis pub/sub to share updates across instances. Idle room records expire after 90 seconds without a write. The server validates membership, host-only changes, team limits, timer, cooldowns, deaths and scores. Hit detection is client-reported for casual play. The older root prototype and Worker entry points are excluded from this deployment.

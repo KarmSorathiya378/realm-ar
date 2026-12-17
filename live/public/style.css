@@ -261,3 +261,60 @@ dialog h2{margin-top:0;overflow-wrap:anywhere}
  dialog #ready,dialog #backyard{font-size:16px}
  #pairing header{gap:7px}
 }
+
+/* Arena lobby and round controls */
+#home .kicker{letter-spacing:1.8px;color:#ffe2cc}
+#home .buttons>button{backdrop-filter:blur(7px)}
+#home .buttons>button:first-child{background:linear-gradient(105deg,#ff8952,#ff5519 72%)}
+dialog:has(.roomFields,.ruleset,.roster,.board){width:min(94vw,712px);background:radial-gradient(ellipse at top right,#31252255,transparent 64%),linear-gradient(125deg,#20242a,#101318 85%);box-shadow:0 22px 64px #0009}
+.capacity{display:flex;align-items:center;justify-content:flex-end;gap:12px;color:#e2dbd3;font:bold 12px monospace;letter-spacing:1px}
+.capacity i{background:#ff7737;width:6px;height:6px;transform:rotate(45deg)}
+.ruleset,.roomFields{display:grid;gap:10px;grid-template-columns:1.2fr 1fr .56fr}
+.roomFields{grid-template-columns:1fr 1.2fr}
+.ruleset label,.roomFields label{min-width:0;margin:4px 0;color:#d6d6d6;font-size:14px}
+.ruleset input,.ruleset select,.roomFields input{min-width:0;font-size:16px;padding-inline:10px;margin-top:4px;background:#080c11ac}
+.ruleset input{color:#ff9a66}
+#roomSummary{font:600 15px Barlow;letter-spacing:1px;color:#ffaf85;text-transform:uppercase;margin-bottom:8px}
+#members{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.seat,.entry{--tint:#d4dae3;font-size:16px;display:flex;align-items:center;gap:7px;min-width:0;border-left:3px solid var(--tint);background:linear-gradient(115deg,#2b313b,#181c24);padding:2px 8px;min-height:38px}
+.side0{--tint:#ff8750}.side1{--tint:#79caff}
+.seat strong,.entry strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.seat small{margin-right:auto;color:#b0b9c7}.seat .lit{color:#72f9bc;font-weight:bold}
+.seat b,.seat button,.entry small{color:var(--tint);font:bold 13px Barlow;letter-spacing:.8px;text-transform:uppercase}
+.seat button{width:auto;padding:0 8px;margin:0;min-height:33px;white-space:nowrap}
+.actions{display:flex;align-items:center;gap:8px}
+.actions button{flex:1;margin:0;padding-inline:7px;min-width:0;font-size:16px}
+.actions #ready,.actions #link{flex:1.55}
+#wait{color:#b6c2cf;display:block;margin-top:6px;font-size:15px}
+#rule{font-size:14px;line-height:1.23;margin:9px 0;color:#ddd}
+#error:empty{display:none}
+.board{display:grid;gap:3px;margin:4px 0 11px}
+.entry{display:grid;grid-template-columns:24px minmax(0,2fr) 1fr .8fr .7fr 1fr;min-height:clamp(28px,8vh,42px)}
+.entry b,.entry em{color:var(--tint)}
+.entry.self{background:linear-gradient(95deg,#663923,#21232a);outline:1px solid #ff965955}
+.entry em{height:auto;width:auto;text-align:right;background:none;font:600 15px Barlow}
+#poseCue{position:absolute;top:43%;left:50%;transform:translate(-50%,-50%);font:clamp(49px,16vh,104px)/1 Teko;text-align:center;padding:16px 40px 5px;background:#0c1219df;box-shadow:inset 0 -4px var(--a);color:#fff4e7;white-space:nowrap}
+#feed{position:absolute;left:var(--edge);top:68px;max-width:38%;padding:5px 10px;background:#0a0e18ce;border-left:3px solid var(--a);font:16px Barlow;pointer-events:none}
+#game.down .round,#game.down #bottom,#game.down #gl,#game.down #fx,#game.down #feed{display:none!important}
+#elimination{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;background:linear-gradient(transparent,#0c0e17ce 32% 68%,transparent);text-shadow:0 1px 6px #000}
+#deathTitle{color:#ff8a57;font:clamp(50px,17vh,124px)/.9 Teko;transform:skew(-7deg)}
+#killer,#revive{font-size:21px;letter-spacing:.5px}
+#showBoard{background:#1b202b;padding:0 30px}
+#game #top strong{font-size:clamp(18px,5.7vh,27px)}
+#game:not(.training) #notice{left:50%;top:19%;max-width:50vw}
+@media(orientation:landscape) and (max-height:450px){
+ dialog:has(.roomFields,.ruleset,.roster,.board){padding:7px 15px 10px}
+ dialog:has(#members) h2{letter-spacing:3px;color:#fff;margin:0;max-width:36%;font-size:34px}
+ #roomSummary{position:absolute;left:30%;top:24px;font-size:13px;white-space:nowrap;letter-spacing:.5px}
+ #members{gap:4px}
+ .seat{padding:1px 6px;min-height:34px;font-size:15px}
+ .seat button{min-height:32px}
+ #rule{font-size:13px;margin:6px 0}
+ #wait{font-size:14px;margin-top:5px}
+ .capacity{font-size:11px;letter-spacing:.5px}
+ .ruleset,.roomFields{gap:7px}
+ .ruleset label,.roomFields label{margin:0 0 2px}
+ .ruleset input,.ruleset select,.roomFields input{min-height:36px;margin-top:3px}
+ .entry{font-size:15px}
+}
+@media(max-width:615px){.capacity{font-size:10px;gap:5px}.seat{gap:3px}.seat button{padding-inline:4px}.seat strong{font-size:13px}.actions button{font-size:14px}.ruleset select{font-size:14px}}

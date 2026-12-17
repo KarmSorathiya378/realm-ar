@@ -1,3 +1,4 @@
+import {seats,protocol} from '../public/rules.js'
 import {createArena} from '../src/arena.js'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
@@ -19,7 +20,7 @@ async function open(server,key=randomUUID()){
  })
  await once(ws,'open')
  return {
-  key,ws,send:(op,seq,target)=>ws.send(JSON.stringify({op,key,seq,target,matching:'local-face-v1',age:54,roster:state?.roster,round:state?.start})),
+  key,ws,send:(op,seq,target,extra={})=>ws.send(JSON.stringify({op,key,seq,target,matching:protocol,...extra,age:54,roster:state?.roster,round:state?.start})),
   async wait(test){
    for(let i=0;i<150;i++){
     if(state&&test(state))return state
@@ -31,29 +32,34 @@ async function open(server,key=randomUUID()){
 }
 try{
  for(const server of servers){server.listen(0,'127.0.0.1');await once(server,'listening')}
- const a=await open(servers[0]),b=await open(servers.at(-1))
- a.send('create')
- const created=await a.wait(s=>s.players?.length===1)
- assert.equal(created.temporary,!url)
- b.send('join');await a.wait(s=>s.players?.length===2)
- await b.wait(s=>s.players?.length===2)
+ const peers=[]
+ const all=fn=>Promise.all(peers.map(p=>p.wait(fn)))
+ for(let i=0;i<6;i++){
+  const p=await open(servers[i%servers.length]);peers.push(p)
+  p.send(i?'join':'create',0,null,i?{}:{mode:'duel',minutes:9,teams:false})
+  await all(s=>s.players?.length===i+1)
+ }
+ const [a,b]=peers
  const c=await open(servers[0])
  c.send('join');await c.wait(s=>s.error==='Room full')
- a.send('ready');b.send('ready')
- await a.wait(s=>s.players.every(p=>p.ready))
- await b.wait(s=>s.players.every(p=>p.ready))
- a.send('pair',0,'Echo');b.send('pair',0,'Nova')
- await a.wait(s=>s.players.every(p=>p.paired))
+ for(const p of peers)p.send('ready')
+ const [ready]=await all(s=>s.players.every(p=>p.ready))
+ assert.equal(ready.temporary,!url)
+ a.send('link')
+ for(const target of seats){
+  await all(s=>s.focus===target)
+  peers.forEach((p,i)=>{if(seats[i]!==target)p.send('pair',0,target)})
+ }
+ await all(s=>s.players.every(p=>p.paired))
  a.send('start')
- await b.wait(s=>s.start>0)
+ const [s]=await all(s=>s.start>0)
+ assert.equal(s.end-s.start,540000)
  await delay(3450)
- a.send('fire',1,'Echo')
- const after=await b.wait(s=>s.players[1].hp===80)
- assert.equal(after.players[0].ammo,29)
- // A shot without a confirmed target still spends ammo and is broadcast.
- await delay(100)
+ peers.forEach((p,i)=>p.send('fire',1,seats[(i+1)%6]))
+ await all(s=>s.players.every(p=>p.hp===80&&p.ammo===29))
+ await delay(105)
  a.send('fire',2)
- const miss=await b.wait(s=>s.players[0].seq===2)
+ const [miss]=await all(s=>s.players[0].seq===2)
  assert.equal(miss.players[0].ammo,28)
  assert.equal(miss.players[1].hp,80)
  a.send('reload',3)
@@ -64,6 +70,10 @@ try{
  back.send('join')
  await back.wait(s=>s.me==='Echo'&&s.players[1].hp===80)
  back.send('leave')
+ await a.wait(s=>!s.done&&s.players.length===5)
+ peers[2].send('fire',2,'Onyx')
+ await a.wait(s=>s.players.at(-1).hp===60)
+ for(const p of peers.slice(2))p.send('leave')
  await a.wait(s=>s.done&&s.players.length===1)
  a.send('leave');await delay(100)
  console.log('Room seats, readiness, combat, reconnect and exit OK on',servers.length,'server(s)')

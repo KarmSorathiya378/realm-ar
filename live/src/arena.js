@@ -10,7 +10,7 @@ if ARGV[3]=="0" then redis.call("DEL",KEYS[1])
 else redis.call("SET",KEYS[1],ARGV[2],"EX",90) end
 redis.call("PUBLISH",KEYS[1],ARGV[2])
 return 1`
-export function createArena({url=process.env.REDIS_URL,serve}={}){
+export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve}={}){
  const server=createServer(serve||((_,res)=>res.writeHead(426).end('WebSocket required')))
  const sockets=new WebSocketServer({server,maxPayload:768,perMessageDeflate:false})
  const memory=new Map(), rooms=new Map()
@@ -38,7 +38,7 @@ export function createArena({url=process.env.REDIS_URL,serve}={}){
  async function action(client,msg){
   const {channel,key,ws}=client
   if(ws.readyState!==1&&msg.op!=='leave')return
-  for(let i=0;i<12;i++){
+  for(let i=0;i<24;i++){
    const raw=db?await db.get(channel):memory.get(channel)
    const t=Date.now()
    let s=raw?JSON.parse(raw):setup([])
@@ -61,7 +61,10 @@ export function createArena({url=process.env.REDIS_URL,serve}={}){
    const next={...applyAction(s,key,a),version}
    const json=JSON.stringify(next)
    if(db){
-    if(!await db.eval(swap,1,channel,raw||'',json,next.players.length))continue
+    if(!await db.eval(swap,1,channel,raw||'',json,next.players.length)){
+     if(i>=2)await new Promise(resolve=>setTimeout(resolve,1+Math.random()*8))
+     continue
+    }
    }else if(next.players.length)memory.set(channel,json)
    else memory.delete(channel)
    client.active=true
@@ -76,7 +79,7 @@ export function createArena({url=process.env.REDIS_URL,serve}={}){
   if(!/^[A-Z2-9]{6}$/.test(room||'')||(origin&&!['https://'+req.headers.host,'http://'+req.headers.host].includes(origin))){
    ws.close(1008,'Invalid request');return
   }
-  const channel='realm:v2:'+room
+  const channel='realm:v3:'+room
   let chain=Promise.resolve(),packets=0,since=Date.now()
   const client={ws,channel,active:false,version:0,send:data=>{if(ws.readyState===1)ws.send(JSON.stringify(data))}}
   function fail(){

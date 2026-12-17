@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name=theme-color content="#101011"><title>REALM — AR Arena</title><link rel="stylesheet" href="/style.css"><meta property="og:title" content="REALM AR"><meta property="og:image" content="https://realm-ar.higgsfield.app/launch.jpg"><meta property="og:description" content="Turn your surroundings into a sci-fi drone arena. Play solo or invite up to three friends for live camera duels."><link rel="icon" href="/icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"></head>
+<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name=theme-color content="#101011"><title>REALM — AR Arena</title><link rel="stylesheet" href="/style.css"><meta property="og:title" content="REALM AR"><meta property="og:image" content="https://realm-ar.higgsfield.app/launch.jpg"><meta property="og:description" content="Turn your surroundings into a sci-fi multiplayer arena. Play solo or invite up to three friends for live camera duels."><link rel="icon" href="/icon.svg"><meta name="apple-mobile-web-app-capable" content="yes"></head>
 <body>
 <main id=home>
 <header><div class=brand><svg viewBox="0 0 48 38" width="44"><path fill="currentColor" d="M0 34 16 4H46L36 23H26l7 11H21L11 17h19l2-4H21L10 34Z"/></svg> REALM <i>AR</i></div>
@@ -15,11 +15,11 @@
 </main>
 <section id=game hidden>
 <video id=cam autoplay muted playsinline></video><div id=sim></div>
-<canvas id=gl></canvas><canvas id=fx></canvas><div id=damage></div>
-<div id=top><button id=exit aria-label="Match menu">II</button><strong id=score></strong><button id=center>Recenter</button></div>
+<canvas id=opponents></canvas><canvas id=gl></canvas><canvas id=fx></canvas><div id=damage></div>
+<div id=top><button id=exit aria-label="Match menu">II</button><strong id=score></strong><button id=center aria-label="Recenter">⌖</button></div>
 <div id=info></div><div id=notice></div>
 <div id=bottom><div id=health></div><div id=ammo></div></div>
-<button class=round id=shield></button><button class=round id=reload aria-label=Reload></button><button class=round id=fire aria-label=Fire></button>
+<button id=stick aria-label="Move sideways">‹<i></i>›</button><button class=round id=shield aria-label="Shield"></button><button class=round id=reload aria-label=Reload></button><button class=round id=fire aria-label=Fire></button>
 </section>
-<dialog id=panel></dialog><output hidden id=toast></output>
+<section id=rotate><svg viewBox="0 0 100 78" fill="none" stroke="currentColor" stroke-width="4"><rect x="8" y="16" width="84" height="48" rx="8"/><path d="M82 33v14M22 9Q47 -5 76 9M22 69Q47 83 76 69"/></svg><h2>Turn your phone</h2><p>Play in landscape. If the screen stays upright, turn on auto-rotate.</p><button id=rotateStart class=hot>Enter full screen</button></section><dialog id=panel></dialog><output hidden id=toast></output>
 <script type=module src="/client.js"></script></body></html>

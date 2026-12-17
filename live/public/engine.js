@@ -3842,3 +3842,5 @@ three/build/three.module.js:
    * SPDX-License-Identifier: MIT
    *)
 */
+
+export {Ks as Renderer,Hd as software,Wi as Scene,ft as Camera,xn as Group,Hn as Basic,$i as Metal,Bt as Mesh,js as Box,Ji as Ring,qi as Cylinder,gi as Sun,ji as Flash,Qi as Sky,z as Vec};

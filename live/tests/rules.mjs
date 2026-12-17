@@ -22,3 +22,17 @@ for(const mode of ['duel','tags','royale']){
  if(!s.done)assert.equal(s.players[1].hp,100)
  console.log(mode,'OK')
 }
+{
+ let s=L.setup(['a','b'])
+ function play(key,op,t,extra={}){
+  const a={op,t,...extra}
+  assert.ok(L.validateAction(s,key,a).ok)
+  s=L.applyAction(s,key,a)
+ }
+ play('a','ready',1);play('b','ready',2);play('a','start',10)
+ play('a','step',3400,{seq:1,target:1})
+ play('a','step',4400,{seq:2,target:0})
+ assert.equal(L.viewFor(s,'b').players[0].x,.4)
+ assert.equal(L.validateAction(s,'a',{op:'step',target:2,seq:3,t:4700}).ok,false)
+ console.log('Server-side movement limits OK')
+}

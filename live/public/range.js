@@ -1,9 +1,11 @@
+import {profile,advance,eligible,reloadTime} from './weapons.js'
 // Coordinates use viewport height so aim and target size match on different phones.
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
-export function range(start, random = Math.random) {
+export function range(start, random = Math.random, weapon = "r7") {
+ const gun=profile(weapon)
  const state = {
   start, end: start + 60000, hits: 0, shots: 0, score: 0, streak: 0, best: 0,
-  ammo: 16, reload: 0, last: -Infinity, aimX: 0, aimY: 0, index: 0
+  weapon:gun.id, ammo: gun.capacity, reload: 0, due: 0, last: -Infinity, aimX: 0, aimY: 0, index: 0
  }
  let born = start, x = 0, y = 0, phase = 0, lastHit = null
  function next(t) {
@@ -18,7 +20,7 @@ export function range(start, random = Math.random) {
   state.aimY = clamp(state.aimY + dy,-.32,.32)
  }
  function tick(t) {
-  if(state.reload && t >= state.reload){state.ammo = 16; state.reload = 0}
+  if(state.reload && t >= state.reload){state.ammo = gun.capacity; state.reload = 0}
   if(t < born || t >= state.end)return null
   const progress = (t-start)/60000, age = t-born
   if(age > 4800 - progress*1800){state.streak=0;next(t);return null}
@@ -29,18 +31,20 @@ export function range(start, random = Math.random) {
   return {dx, dy, r, remaining: 1-age/(4800-progress*1800), distance: Math.hypot(dx,dy)}
  }
  function reload(t) {
-  if(state.ammo===16 || state.reload || t>=state.end || t<start)return false
-  state.reload=t+1350
+  if(state.ammo===gun.capacity || state.reload || t>=state.end || t<start)return false
+  state.reload=t+reloadTime(gun,state.ammo)
   return true
  }
- function fire(t) {
+ function fire(t,offset={x:0,y:0}) {
   const target=tick(t)
-  if(!target || t-state.last<185 || state.reload || !state.ammo)return null
-  state.last=t;state.shots++;state.ammo--
+  if(t<start||t>=state.end||!eligible(state,t,gun.interval)||state.reload||!state.ammo)return null
+  advance(state,t,gun.interval);state.shots++;state.ammo--
   if(!state.ammo)reload(t)
-  const hit=target.distance<=target.r
-  const center=target.distance<=target.r*.38
-  if(!hit){state.streak=0;return {points:0}}
+  // A plate falling should never interrupt the fire clock.
+  if(!target)return {points:0}
+  const distance=Math.hypot(target.dx-offset.x,target.dy-offset.y)
+  const center=distance<=target.r*.38
+  if(distance>target.r){state.streak=0;return {points:0}}
   state.hits++;state.streak++
   state.best=Math.max(state.best,state.streak)
   const points=(center?150:100)+10*Math.min(5,state.streak-1)
@@ -51,7 +55,7 @@ export function range(start, random = Math.random) {
  function shift(delta) {
   born+=delta
   if(lastHit)lastHit.t+=delta
-  for(const k of ['start','end','last','reload'])if(state[k]||k==='start')state[k]+=delta
+  for(const k of ['start','end','last','due','reload'])if(state[k]||k==='start')state[k]+=delta
  }
  function falling(t){
   if(!lastHit||t<lastHit.t||t>=lastHit.t+225)return null

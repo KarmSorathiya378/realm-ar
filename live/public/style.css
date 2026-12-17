@@ -163,3 +163,52 @@ dialog h2{margin-top:0;overflow-wrap:anywhere}
 }
 @media(max-height:350px){#menu h1{font-size:16vh}#menu .buttons button{min-height:32px}}
 #close svg,#exit svg{pointer-events:none;stroke-width:2.4}
+
+/* Loadout and in-game controls */
+.loadout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.loadout button{position:relative;display:grid;grid-template-columns:1fr auto;gap:0 7px;padding:6px 11px;margin:0;text-align:left;border:1px solid #ffffff36;background:#070b10a8;letter-spacing:.06em}
+.loadout button[aria-pressed=true]{border-color:#ffa16b;background:linear-gradient(120deg,#67331d99,#3a271c40);box-shadow:inset 3px 0 #ff6728}
+.loadout svg{grid-column:1/3;height:35px;width:100%;color:#dddcd2}
+.loadout [aria-pressed=true] svg{color:#ffb385}
+.loadout small{font:11px monospace;letter-spacing:0;color:#c2c6c9}
+.loadout b{font:21px/1 Teko;padding-top:4px}
+#game .round{box-shadow:0 2px 4px #0003,inset 0 0 0 3px #09101930;border:1px solid #ffffffa6;background:#0c111968;backdrop-filter:none;user-select:none;-webkit-touch-callout:none}
+#game .round svg{pointer-events:none;filter:drop-shadow(0 1px 2px #0008)}
+#game #fire,#game #leftFire{background:#10131b59;border:1px solid #fff9;box-shadow:inset 0 0 0 4px #11172050,inset 0 0 0 5px #ffffff50,0 1px 6px #0002}
+#game #leftFire{left:max(var(--edge),5.6vw);bottom:45%;height:calc(1.09 * var(--u));width:calc(1.09 * var(--u))}
+#game #fire svg,#game #leftFire svg{transform:rotate(36deg);width:56%;height:56%;fill:#faf6ea;stroke-width:.8}
+#game #fire{bottom:24%;right:max(5.4vw,var(--edge));height:calc(1.5 * var(--u));width:calc(1.5 * var(--u))}
+#game #aim{right:calc(max(5.4vw,var(--edge)) + .23 * var(--u));bottom:calc(24% + 1.5 * var(--u) + 14px)}
+#game #reload{right:calc(max(5.4vw,var(--edge)) + 1.7 * var(--u));bottom:10%}
+#game #fire.pressed,#game #leftFire.pressed,#game #aim[aria-pressed=true]{background:#ff632894;border-color:#ffe3bd;box-shadow:inset 0 0 0 4px #b9432178,inset 0 0 0 5px #ffc390}
+#game #reload.busy::before{content:"";position:absolute;inset:-4px;padding:3px;border-radius:50%;background:conic-gradient(#ffac64 var(--reload),#161a2477 0);mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);mask-composite:exclude}
+#game #bottom{left:0;right:0;justify-content:center;bottom:max(8px,env(safe-area-inset-bottom));height:clamp(44px,11.8vh,59px)}
+#game #bottom #health{position:absolute;left:max(var(--edge),5.6vw);bottom:0;width:auto;padding:3px 11px 0;border-radius:3px;min-width:70px;line-height:1.2;font-size:22px;letter-spacing:.04em;border-bottom:2px solid #afe6c0;background:#090d16ac}
+#game #weapon{display:flex;position:relative;align-items:center;justify-content:center;gap:10px;height:100%;padding:2px 14px 4px;border:1px solid #fff5;border-radius:3px;background:linear-gradient(105deg,#0c1019df,#11161fc4);pointer-events:auto;touch-action:manipulation}
+#weaponIcon{width:clamp(52px,9vw,90px);color:#f7f2de}
+#weaponIcon svg{width:100%}
+#weaponName{font:18px/.9 Teko;color:#f5f5f2}
+#gunLabel{display:grid;text-align:left;gap:3px;min-width:44px}
+#fireMode{font:bold 10px/1 monospace;color:#ffab6a;letter-spacing:.14em}
+#game #weapon #ammo{font:clamp(22px,6vh,29px)/1 Teko;border:0;border-left:1px solid #fff3;border-radius:0;color:white;letter-spacing:.4px;min-width:70px;padding:5px 0 0 10px;background:none;text-align:right}
+#magFill{position:absolute;bottom:0;left:0;width:100%;height:3px;transform-origin:left;background:#ff9d52}
+#game #weapon.low #ammo{color:#ff794c}
+#game #weapon.low #magFill{background:#ff4b23}
+#game #weapon.loading #ammo{color:#ffba7b;text-transform:lowercase}
+#game #weapon.loading{border-color:#ed975b}
+#game #info:not([hidden]){bottom:20%}
+#game.training #info:not([hidden]){bottom:auto;top:auto;left:50%;transform:translateX(-50%);margin-top:0;bottom:calc(max(8px,env(safe-area-inset-bottom)) + 14vh)}
+#game #notice{top:16%}
+#game #shield,#game.training #resetAim{bottom:19%;left:max(var(--edge),5.6vw)}
+@media(orientation:landscape) and (max-height:440px){
+ .loadout button{display:flex;gap:8px;justify-content:center;padding:6px;margin:0}
+ .loadout svg{width:32%;height:27px}
+ .loadout{margin:7px 0}
+}
+@media(max-height:360px),(max-width:620px){
+ #game #weapon{padding-inline:8px;gap:5px}
+ #game #weapon #ammo{min-width:60px}
+ #game #leftFire{bottom:44%}
+ #game #shield,#game.training #resetAim{bottom:18%}
+ .loadout small{font-size:10px}
+}

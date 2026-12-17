@@ -1,7 +1,8 @@
+import {profile,reloadTime,eligible,advance} from '../public/weapons.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:2}
 const ids=['Nova','Echo']
 function spawn(p){
- return {...p,hp:100,score:0,ammo:16,reload:0,last:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0}
+ return {...p,hp:100,score:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0}
 }
 export function setup(players){
  return {mode:'duel',players:players.map((id,i)=>spawn({id:ids[i],key:id,name:ids[i],seen:0,ready:false})),start:0,end:0,done:false,expiry:0}
@@ -23,9 +24,12 @@ export function validateAction(r,id,a){
  if(a.op==='reset')return r.done&&p===r.players[0]?{ok:true}:no('Host only')
  if(!r.start||r.done||a.t<r.start||a.t>=r.end||!p.hp||!Number.isSafeInteger(a.seq)||a.seq<=p.seq)return no('Inactive')
 
+ const gun=profile(p.weapon)
+ const cycling=p.reload>0&&a.t<p.reload
+ const ammo=p.reload&&!cycling?gun.capacity:p.ammo
  if(a.op==='shield'&&a.t>=p.next)return {ok:true}
- if(a.op==='reload'&&!p.reload&&p.ammo<16)return {ok:true}
- if(a.op==='fire'&&p.ammo&&!p.reload&&a.t-p.last>=115&&(!a.target||r.players.some(q=>q.id===a.target&&q.key!==id)))return {ok:true}
+ if(a.op==='reload'&&!cycling&&ammo<gun.capacity)return {ok:true}
+ if(a.op==='fire'&&ammo&&!cycling&&eligible(p,a.t,gun.interval)&&(!a.target||r.players.some(q=>q.id===a.target&&q.key!==id)))return {ok:true}
  return no('Inactive')
 }
 export function applyAction(state,id,a){
@@ -34,7 +38,7 @@ export function applyAction(state,id,a){
  if(a.op==='create'){r.mode=a.mode==='royale'?a.mode:'duel';r.expiry=t+3600000}
  if(!p&&['create','join'].includes(a.op)){
   const slot=ids.find(i=>!r.players.some(q=>q.id===i))
-  p=spawn({id:slot,key:id,name:String(a.name||'').replace(/[^a-z0-9 _-]/gi,'').trim().slice(0,12)||slot,ready:false,seen:t})
+  p=spawn({id:slot,key:id,weapon:profile(a.weapon).id,name:String(a.name||'').replace(/[^a-z0-9 _-]/gi,'').trim().slice(0,12)||slot,ready:false,seen:t})
   r.players.push(p)
  }
  if(p)p.seen=t
@@ -44,18 +48,19 @@ export function applyAction(state,id,a){
  if(a.op==='start'){r.start=t+3300;r.end=r.start+90000;r.players=r.players.map(spawn)}
  if(r.start&&!r.done){
   for(let q of r.players){
-   if(q.reload&&t>=q.reload){q.reload=0;q.ammo=16}
-   if(q.respawn&&t>=q.respawn){q.respawn=0;q.hp=100;q.shield=t+1200;q.ammo=16}
+   if(q.reload&&t>=q.reload){q.reload=0;q.ammo=profile(q.weapon).capacity}
+   if(q.respawn&&t>=q.respawn){q.respawn=0;q.hp=100;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0}
   }
 
   if(a.op==='shield'){p.shield=t+2300;p.next=t+10000;p.seq=a.seq}
-  if(a.op==='reload'){p.reload=t+1350;p.seq=a.seq}
+  const gun=profile(p?.weapon)
+  if(a.op==='reload'){p.reload=t+reloadTime(gun,p.ammo);p.seq=a.seq}
   if(a.op==='fire'){
-   p.last=t;p.seq=a.seq;p.shot++
-   if(!--p.ammo)p.reload=t+1350
+   advance(p,t,gun.interval);p.seq=a.seq;p.shot++
+   if(!--p.ammo)p.reload=t+gun.empty
    const q=r.players.find(u=>u.id===a.target&&u!==p&&u.hp&&u.shield<=t)
    if(q){
-    q.hp-=20
+    q.hp=Math.max(0,q.hp-gun.damage)
     if(!q.hp){p.score++;p.streak++;q.streak=0;if(r.mode!=='royale')q.respawn=t+2800}
    }
   }

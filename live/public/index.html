@@ -19,7 +19,16 @@
 <canvas id=rangeLayer hidden></canvas><canvas id=gl></canvas><canvas id=fx></canvas><div id=damage></div>
 <div id=top><button id=exit aria-label="Match menu">II</button><strong id=score></strong></div>
 <button id=resetAim aria-label="Center aim">Center</button><div id=info></div><div id=notice></div>
-<div id=bottom><div id=health></div><div id=ammo></div></div>
+<div id=bottom>
+ <div id=health></div>
+ <button id=weapon aria-label="Change firing mode">
+  <span id=weaponIcon></span>
+  <span id=gunLabel><b id=weaponName></b><span id=fireMode></span></span>
+  <span id=ammo></span>
+  <span id=magFill></span>
+ </button>
+</div>
+<button class=round id=leftFire aria-label="Left fire"></button>
 <button class=round id=aim aria-label="Aim down sights" aria-pressed=false></button><button class=round id=shield aria-label="Shield"></button><button class=round id=reload aria-label=Reload></button><button class=round id=fire aria-label=Fire></button>
 </section>
 <section id=rotate><svg viewBox="0 0 100 78" fill="none" stroke="currentColor" stroke-width="4"><rect x="8" y="16" width="84" height="48" rx="8"/><path d="M82 33v14M22 9Q47 -5 76 9M22 69Q47 83 76 69"/></svg><h2>Turn your phone</h2><p>Play in landscape. If the screen stays upright, turn on auto-rotate.</p><button id=rotateStart class=hot>Enter full screen</button></section><dialog id=panel></dialog><output hidden id=toast></output>

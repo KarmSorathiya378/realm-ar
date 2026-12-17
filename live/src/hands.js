@@ -3,7 +3,7 @@ import {batch,group,loft,box,oval,stroke,V,cyl,PI} from './model.js'
 // The grip encloses a local Z axis. A continuous palm, thumb saddle and
 // tapered, curled phalanges keep the hands solid as they turn in profile.
 export function hand(parent,m,d){
- const pivot=group(parent),g=group(pivot)
+ const pivot=group(parent),g=group(pivot),finger=group(pivot)
  const X=a=>d*a
  loft(g,m.leather,[
   [X(.038),-.018,-.052,.002,.002],
@@ -31,7 +31,7 @@ export function hand(parent,m,d){
   if(d>0&&i===0){
    path.splice(3,8,[.026,-.05,z,.012,.012],[.009,-.045,z,.012,.012],[0,-.03,z,.011,.011],[0,-.02,z,.004,.004])
   }
-  loft(g,m.leather,path.map(([x,y,z,a,b])=>[X(x),y,z,a,b]),12,V(0,0,1))
+  loft(i===0&&d>0?finger:g,m.leather,path.map(([x,y,z,a,b])=>[X(x),y,z,a,b]),12,V(0,0,1))
   oval(g,m.rubber,X(.063),-.038,z,.015,.017,.012)
   oval(g,m.guard,X(.07),-.035,z,.01,.013,.009)
   for(let j=0;j<3;j++){
@@ -49,7 +49,9 @@ export function hand(parent,m,d){
  stroke(g,m.welt,.001,[[X(.072),.009,.027],[X(.07),.023,.006],[X(.064),.034,-.014],[X(.059),.037,-.04]])
  for(let j=0;j<3;j++)oval(g,m.guard,X(.065),.028,.005-j*.006,.004,.009,.002)
  batch(g)
- return {pivot,wrist:group(pivot,X(.061),-.008,.041)}
+ return {pivot,wrist:group(pivot,X(.061),-.008,.041),squeeze(v){
+  finger.rotation.z=-.072*v;finger.position.y=.005*v
+ }}
 }
 export function sleeve(scene,m,left){
  const arm=group(scene),g=group(arm)

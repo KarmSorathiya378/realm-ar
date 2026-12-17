@@ -14,10 +14,14 @@ Your surroundings are the play space. Hold your phone in landscape for a 60-seco
 
 ## Play
 
-- **Solo practice** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 16 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
+- **Solo practice** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 30 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
 - **Camera check** previews body detection on the device. Tap × to stop the camera and return home.
 - **Live duel** takes two consenting players in the same clear space. Create a room, copy the invite link or share the six-character room code, then enable both cameras. The host starts the match. Live Duel includes respawns. Last Standing gives each player one life. The name and health bar follow your friend's upper body.
-- Hold **Fire** to keep firing. The button above it toggles the red-dot sight. Use the circular arrow to reload or wait for the automatic reload. The shield is available in multiplayer. Keyboard controls are Space for fire, Q for sights, R for reload and S for shield.
+- Choose the **R7 rifle** for the tube sight or the **V9 SMG** for faster bursts. The game remembers your selection for the next match. Both players can choose independently.
+- Hold either **Fire** button in Auto. Tap the bottom weapon strip to switch between Auto and Single. Tap the sight above right Fire to toggle aiming, or hold and release it for a quick look. The circular arrow reloads early. An empty magazine triggers a longer reload. The shield is available in multiplayer.
+- Keyboard controls are Space to fire, B to change fire mode, Q for sights, R to reload and S for shield.
+
+See the [research, timing comparison and test procedure](live/HANDLING.md).
 
 Only keep your friend in frame. The camera maps one detected upper body to the other seat and cannot verify anyone's identity. The detector can miss bystanders, occlusion or partial poses. Keep shoulders and hips visible. Camera frames stay on the device. See [model details](live/MODEL.md).
 

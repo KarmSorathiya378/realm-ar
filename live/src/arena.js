@@ -49,7 +49,10 @@ export function createArena({url=process.env.REDIS_URL,serve}={}){
    if(!s.players.some(p=>p.key===key)&&client.active){ws.close(1000,'Expired');return}
    const check=validateAction(s,key,a)
    if(!check.ok){
-    if(check.error!=='Inactive'){
+    if(check.error==='Inactive'&&client.active&&['fire','reload'].includes(a.op)){
+     // Reconcile the shooter's local ammo when an early or late action was rejected.
+     client.send({...viewFor(s,key),temporary:!db,t,rejected:a.seq})
+    }else if(check.error!=='Inactive'){
      const retry=!db&&a.op==='join'&&check.error==='Room not found'
      client.send({error:check.error,retry})
     }

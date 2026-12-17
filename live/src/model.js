@@ -50,10 +50,10 @@ export function palette(){
  const mat=(color,metalness=.64,roughness=.42,map=steel)=>new T.MeshStandardMaterial({color,metalness,roughness,map,roughnessMap:map})
  const fabric=(c)=>mat(c,.03,.96,cloth)
  return {
-  dark:mat(0x242830),frame:mat(0x45494b),graphite:mat(0x303237),steel:mat(0x81868b,.76,.29),
-  bronze:mat(0x92806a,.57,.55),sand:mat(0xa0927e,.3,.66),brass:mat(0xffbe51,.78,.27),copper:mat(0xc1743d,.72,.3),
+  dark:mat(0x181e22,.52,.53),frame:mat(0x404748,.68,.5),graphite:mat(0x2e3538,.6,.53),steel:mat(0x777e83,.78,.36),
+  bronze:mat(0x78664d,.52,.52),sand:mat(0xa0927e,.3,.66),brass:mat(0xffbe51,.78,.27),copper:mat(0xc1743d,.72,.3),
   black:mat(0x0d1115,.15,.77),rubber:mat(0x282729,.08,.88,hide),grip:mat(0x504a42,.09,.8,hide),
-  leather:mat(0x796047,.08,.74,hide),guard:mat(0x47382c,.12,.64,hide),cloth:fabric(0x595a4e),
+  leather:mat(0x574432,.08,.88,hide),guard:mat(0x292925,.12,.75,hide),cloth:fabric(0x595a4e),
   fatigue:fabric(0x41453a),cuff:fabric(0x222629),welt:fabric(0xae9870),strap:fabric(0x7f7152),
   glass:new T.MeshBasicMaterial({color:0x339b9c,opacity:.13,transparent:true,depthWrite:false}),
   paint:mat(0xe2d5b2,.14,.78),red:new T.MeshBasicMaterial({color:0xff4717,toneMapped:false})
@@ -66,6 +66,9 @@ export function add(g,geom,m,x=0,y=0,z=0){
  return obj
 }
 export function box(g,m,x,y,z,w,h,d,edge=.0012){
+ // Subpixel bevels waste vertex bandwidth on the vent inserts, tiny grip
+ // ribs and rail highlights. Keep them on the receiver and other large parts.
+ if(Math.min(w,h,d)<.0045||edge<.0011)edge=0
  return add(g,edge?new RoundedBoxGeometry(w,h,d,1,edge):new T.BoxGeometry(w,h,d),m,x,y,z)
 }
 export function cyl(g,m,x,y,z,r,d,axis='z',n=20,r2=r){
@@ -117,7 +120,7 @@ export function batch(g){
   geo.applyMatrix4(inv.clone().multiply(o.matrixWorld))
   const {position:p,normal:n,uv}=geo.attributes
   if(o.material.isMeshStandardMaterial&&!o.material.userData.keepUV){
-   const freq=o.material.metalness>.2?6:11
+   const freq=o.material.metalness>.2?4:7
    for(let i=0;i<p.count;i++){
     const x=Math.abs(n.getX(i)),y=Math.abs(n.getY(i)),z=Math.abs(n.getZ(i))
     uv.setXY(i,(x>y&&x>z?p.getZ(i):p.getX(i))*freq,(y>z&&y>x?p.getZ(i):p.getY(i))*freq)
@@ -130,6 +133,20 @@ export function batch(g){
  g.clear()
  for(const [m,arr] of byMaterial){
   const geo=mergeGeometries(arr)
+  if(m.isMeshStandardMaterial&&!m.userData.keepUV){
+   // Bake a subtle worn rim on bevels and darken the lower-facing recesses.
+   // Vertex colors add no texture samples or extra passes to the phone GPU.
+   const n=geo.attributes.normal,p=geo.attributes.position
+   const colors=new Float32Array(n.count*3)
+   for(let i=0;i<n.count;i++){
+    const y=n.getY(i)
+    const bevel=1-Math.max(Math.abs(n.getX(i)),Math.abs(y),Math.abs(n.getZ(i)))
+    const wear=m.metalness>.4?bevel*(.44+.77*Math.abs(Math.sin(p.getZ(i)*357+p.getX(i)*185))):0
+    const ao=.83+Math.min(0,y)*.23+.13*Math.max(0,y)
+    colors[3*i]=colors[3*i+1]=colors[3*i+2]=ao+wear
+   }
+   m.vertexColors=true;geo.setAttribute('color',new T.BufferAttribute(colors,3))
+  }
   add(g,geo,m)
   arr.forEach(a=>a.dispose())
  }

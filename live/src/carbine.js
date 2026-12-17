@@ -6,7 +6,53 @@ function screw(g,m,x,y,z,s=1){
  cyl(g,m.steel,x+s*.0016,y,z,.0047,.002,'x',16)
  cyl(g,m.black,x+s*.0027,y,z,.0027,.0006,'x',6)
 }
-export function carbine(root,m){
+function tubeSight(g,m){
+ const scope=group(g,0,.133,.024)
+ // Open tube, beveled collars and an anti-reflective lens.
+ const rings=[
+  [.046,.044,-.055],[.05,.046,-.052],[.05,.046,-.045],
+  [.047,.044,-.041],[.047,.044,.033],[.052,.046,.041],
+  [.052,.046,.048],[.049,.044,.053],[.043,.04,.053],
+  [.0415,.04,.051],[.0415,.04,.049],[.041,.04,.045],
+  [.041,.04,-.049],[.046,.044,-.055]
+ ]
+ const profile=rings.map(([r,,z])=>new T.Vector2(r,z))
+ add(scope,new T.LatheGeometry(profile,56),m.graphite,0,0,0).rotation.x=Math.PI/2
+ const ring=(z,r,d,mat)=>add(scope,new T.TorusGeometry(r,d,6,56),mat,0,0,z)
+ ring(.051,.049,.0015,m.frame);ring(.049,.0416,.001,m.steel)
+ ring(.043,.052,.0013,m.black);ring(.034,.047,.002,m.bronze)
+ ring(-.042,.047,.002,m.black);ring(-.03,.047,.0015,m.frame)
+ for(let i=0;i<4;i++)ring(-.016+i*.009,.041,.00085,m.black)
+ for(let j=0;j<40;j++){
+  const a=j*PI/20
+  box(scope,m.dark,.052*Math.cos(a),.052*Math.sin(a),.044,.002,.003,.008,0).rotation.z=a
+ }
+ const glass=add(scope,new T.CircleGeometry(.041,48),m.glass,0,0,-.011)
+ glass.rotation.x=.08
+ for(const s of [-1,1]){
+  box(scope,m.graphite,s*.026,-.045,0,.013,.032,.072,.003).rotation.z=s*.39
+  screw(scope,m,s*.032,-.045,.026,s)
+  screw(scope,m,s*.032,-.045,-.026,s)
+ }
+ box(scope,m.black,0,-.058,0,.079,.016,.112,.004)
+ box(scope,m.frame,0,-.052,0,.07,.011,.096,.002)
+ for(let i=0;i<2;i++){
+  const knob=group(scope,0,0,-.009);knob.rotation.z=i*PI/2
+  cyl(knob,m.black,0,.047,0,.019,.013,'y',24)
+  cyl(knob,m.frame,0,.056,0,.017,.011,'y',32)
+  cyl(knob,m.black,0,.062,0,.014,.002,'y',32)
+  box(knob,m.steel,0,.063,0,.013,.001,.002)
+  for(let j=0;j<24;j++){
+   const a=j*PI/12
+   box(knob,m.dark,.017*Math.sin(a),.056,.017*Math.cos(a),.002,.009,.002,0).rotation.y=a
+  }
+ }
+ label(scope,'R 7    /    1 ×',0,-.056,.057,.049,.008)
+}
+
+export function carbine(root,m,compact=false){
+ if(compact)m={...m,bronze:m.graphite,sand:m.dark}
+
  const g=group(root),mag=group(root),bolt=group(root),port=group(root,.039,.014,.032)
  // Anodized receiver, recessed bolt channel and a telescoping cheek rest.
  box(g,m.dark,0,-.015,.006,.072,.061,.283,.008)
@@ -15,8 +61,18 @@ export function carbine(root,m){
  box(g,m.black,0,.012,.165,.072,.066,.029,.009)
  cyl(g,m.frame,0,.013,.212,.029,.084)
  for(let i=0;i<6;i++)cyl(g,i===2?m.steel:m.dark,0,.013,.19+i*.004,.034,.0028)
- box(g,m.dark,0,.012,.287,.077,.079,.137,.017)
- box(g,m.rubber,0,.038,.285,.081,.036,.148,.014)
+ // Sloping stock leaves the rear sight line clear when shouldered.
+ const butt=group(g,0,.004,.212)
+ butt.rotation.x=.19
+ if(compact){
+  for(let s of [-1,1])cyl(butt,m.frame,s*.022,0,.055,.007,.132)
+  box(butt,m.rubber,0,-.036,.12,.061,.104,.021,.008)
+ }else{
+  box(butt,m.dark,0,-.002,.062,.069,.059,.13,.016)
+  box(butt,m.rubber,0,.017,.058,.075,.028,.138,.011)
+  for(let i=0;i<12;i++)box(butt,m.grip,0,.031,.016+i*.009,.058,.0014,.003,0)
+  box(butt,m.black,0,-.016,.132,.077,.102,.019,.007)
+ }
  for(let s of [-1,1]){
   box(g,m.black,s*.037,.011,.03,.003,.028,.17,.001)
   box(g,m.frame,s*.038,-.007,.011,.004,.009,.231,.001)
@@ -42,32 +98,47 @@ export function carbine(root,m){
  cyl(g,m.frame,-.045,-.028,.092,.011,.013,'x')
  box(g,m.dark,-.053,-.023,.105,.009,.012,.035).rotation.x=-.32
  cyl(g,m.red,-.041,-.027,.065,.003,.003,'x')
- label(g,'R L M   /   0 7',-.0456,-.045,-.045,.077,.014,true)
- // Segmented rail, ventilated handguard and muzzle assembly.
- cyl(g,m.black,0,.011,-.245,.025,.23)
- cyl(g,m.graphite,0,.01,-.239,.044,.202,'z',8)
+ label(g,compact?'V 9   /   S M G':'R 7   /   A R',-.0456,-.045,-.045,.077,.014,true)
+ // A tapered front end on the rifle and a short, shrouded fore-end on the V9.
+ const n=compact?4:8,end=-.14-n*.031
+ cyl(g,m.black,0,.011,(end-.14)/2,.026,-end-.13)
+ cyl(g,m.graphite,0,.01,(end-.14)/2,.044,-end-.14,'z',8)
  for(const s of [-1,1]){
-  box(g,m.bronze,.039*s,.01,-.236,.008,.044,.195,.004)
-  for(let j=0;j<6;j++){
-   const z=-.16-j*.03
+  box(g,m.bronze,.039*s,.01,(end-.14)/2,.008,.044,-end-.142,.004)
+  for(let j=0;j<n;j++){
+   const z=-.156-j*.031
    box(g,m.dark,s*.043,.012,z,.003,.017,.026,.001)
    box(g,m.black,s*.044,.013,z,.003,.012,.022,.001)
    box(g,m.frame,s*.029,.038,z,.022,.009,.024,.002).rotation.z=-s*.72
+   box(g,m.black,s*.032,.042,z,.009,.002,.018).rotation.z=-s*.72
   }
-  for(let z of [-.15,-.323])screw(g,m,s*.043,-.004,z,s)
+  for(let z of [-.15,end+.014])screw(g,m,s*.043,-.004,z,s)
  }
- box(g,m.dark,0,.052,-.091,.044,.014,.475)
- for(let j=0;j<29;j++){
+ box(g,m.dark,0,.052,(end+.145)/2,.044,.014,.145-end)
+ for(let j=0;j<(compact?24:32);j++){
   const z=.141-j*.0163
   box(g,m.frame,0,.061,z,.049,.009,.011,.001)
   box(g,m.steel,0,.0655,z+.004,.044,.0006,.0006,0)
  }
- cyl(g,m.frame,0,.01,-.367,.016,.098)
- cyl(g,m.dark,0,.01,-.36,.024,.013)
- cyl(g,m.black,0,.01,-.439,.027,.099,'z',28)
- for(let j=0;j<6;j++)cyl(g,j===1?m.steel:m.frame,0,.01,-.398-j*.014,.028,.006,'z',28)
- for(const s of [-1,1])box(g,m.dark,.012*s,.077,-.31,.006,.036,.012)
- box(g,m.red,0,.079,-.31,.004,.019,.004)
+ const tip=compact?-.389:-.578
+ if(compact){
+  cyl(g,m.black,0,.01,-.321,.034,.12,'z',32)
+  for(let i=0;i<9;i++)cyl(g,i===5?m.sand:m.frame,0,.01,-.278-i*.012,.0345,.004,'z',32)
+  cyl(g,m.frame,0,.01,tip+.009,.033,.018,'z',32,.027)
+  for(const s of [-1,1])box(g,m.frame,s*.023,.074,-.24,.007,.032,.015).rotation.z=s*.25
+ }else{
+  cyl(g,m.frame,0,.01,-.455,.014,.143)
+  cyl(g,m.black,0,.01,-.406,.022,.026)
+  for(let i=0;i<4;i++)cyl(g,m.frame,0,.01,-.397-i*.005,.023,.002)
+  cyl(g,m.graphite,0,.01,-.545,.021,.066,'z',20)
+  for(let i=0;i<4;i++)cyl(g,m.dark,0,.01,-.526-i*.012,.022,.006,'z',20)
+  cyl(g,m.frame,0,.01,-.573,.022,.009)
+  // Folding sight with a protected center post.
+  box(g,m.black,0,.062,-.366,.043,.013,.031,.004)
+  for(const s of [-1,1])box(g,m.dark,s*.014,.083,-.371,.005,.036,.013).rotation.z=-s*.2
+  cyl(g,m.graphite,0,.069,-.371,.009,.042,'x')
+ }
+ box(g,m.red,0,.079,compact?-.24:-.371,.003,.019,.004)
  // Curved magazine with separate feed lips and a visible top round.
  box(mag,m.graphite,0,-.117,-.046,.056,.143,.082,.007)
  box(mag,m.dark,0,-.196,-.057,.057,.085,.082,.007).rotation.x=.25
@@ -83,6 +154,8 @@ export function carbine(root,m){
  box(mag,m.black,0,-.238,-.069,.065,.016,.091).rotation.x=.25
  cyl(mag,m.brass,0,-.04,-.04,.008,.05)
  cyl(mag,m.copper,0,-.04,-.074,.008,.022,'z',14,.001)
+ if(compact){
+ mag.scale.z=.72;mag.position.z=-.012
  // Open-window reflex optic. Axis is 0.133 above the center of the receiver.
  const sight=group(g,0,.066,.041)
  box(sight,m.black,0,.006,0,.076,.017,.101,.005)
@@ -110,6 +183,7 @@ export function carbine(root,m){
  }
  label(sight,'R E A L M',0,.023,.049,.058,.012)
  for(let i=-1;i<=1;i++)cyl(sight,i?m.paint:m.red,.019*i,.008,.051,.0016,.002)
+ }else tubeSight(g,m)
  batch(g);batch(mag);batch(bolt)
- return {mag,bolt,port,muzzle:group(root,0,.01,-.49),lens:group(root,0,.133,.041)}
+ return {mag,bolt,port,muzzle:group(root,0,.01,tip),lens:group(root,0,.133,.041)}
 }

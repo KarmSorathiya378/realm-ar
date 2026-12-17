@@ -6,6 +6,7 @@ const clips={
 
 export function soundBank(){
  let ctx,master,samples,loading=false,muted=false,round=0
+ const tails=[null,null]
  const active=new Set()
  const download=()=>fetch('/foley.wav').then(r=>{
   if(!r.ok)throw Error('Could not load audio')
@@ -34,7 +35,7 @@ export function soundBank(){
  }
  function stop(){
   for(const node of active){try{node.stop()}catch{}}
-  active.clear()
+  active.clear();tails.fill(null)
  }
  function toggle(){
   unlock()
@@ -46,7 +47,7 @@ export function soundBank(){
   active.add(node)
   node.onended=()=>active.delete(node)
  }
- function play(key,gain=1,{delay=0,rate=1,pan=0,cutoff=0,skip=0}={}){
+ function play(key,gain=1,{delay=0,rate=1,pan=0,cutoff=0,skip=0,duration=Infinity,channel=-1}={}){
   if(!ctx||!master||muted||document.hidden)return
   if(!samples){
    // Avoid a silent first tap on slow networks. Never queue a late gunshot.
@@ -69,16 +70,43 @@ export function soundBank(){
    output=output.connect(p)
   }
   const volume=ctx.createGain()
-  volume.gain.value=gain
+  const at=ctx.currentTime+delay
+  volume.gain.setValueAtTime(gain,at)
+  if(channel!==-1){
+   const old=tails[channel]
+   if(old&&at-old.at<.215){
+    // Duck only the previous tail, preserving the attack and final decay.
+    old.gain.setTargetAtTime(old.level*.16,at,.024)
+    old.node.stop(at+.19)
+   }
+   tails[channel]={at,gain:volume.gain,level:gain,node:source}
+  }
+  const size=Math.min(duration,length-skip)
+  if(size<length-skip){
+   volume.gain.setValueAtTime(gain,at+Math.max(0,size/rate-.016))
+   volume.gain.linearRampToValueAtTime(0,at+size/rate)
+  }
   output.connect(volume).connect(master)
   track(source)
-  source.start(ctx.currentTime+delay,offset+skip,length-skip)
+  source.start(at,offset+skip,size)
  }
- function shot(remote=false,position=0){
-  play('rifle'+round++%3,remote ? .43 : .78,{
-   rate:.975+Math.random()*.05,pan:remote?position:.05,cutoff:remote?2650:0
+ function shot(remote=false,position=0,id='r7'){
+  const smg=id==='v9'
+  play('rifle'+round++%3,remote ? .35 : smg ? .59 : .73,{
+   rate:(smg?1.21:.965)+Math.random()*.052,pan:remote?position:.05,cutoff:remote?2650:0,channel:remote?1:0
   })
-  if(!remote)play('brass',.16,{pan:.72,delay:.35+Math.random()*.12,rate:.92+Math.random()*.16})
+  if(!remote&&(!smg||round%2))play('brass',.095,{pan:.66,delay:.32+Math.random()*.11,rate:(smg?1.08:.88)+Math.random()*.17})
+ }
+ // Keep metallic transients at natural pitch. Stretch the gaps between them.
+ function reload(duration,empty,elapsed=0){
+  const beats=[[0,.03,.26],[.30,.225,.19],[.52,.39,.14],[.68,.51,.28]]
+  if(empty)beats.push([1,.745,.28])
+  for(const [offset,fraction,len] of beats){
+   const start=duration*fraction/1000-elapsed/1000
+   if(start+len<=0)continue
+   const skipped=Math.max(0,-start)
+   play('reload',.78,{delay:Math.max(0,start),skip:offset+skipped,duration:len-skipped})
+  }
  }
  function tone(f=500,end=220,d=.12,v=.06){
   if(muted||!ctx||!master||document.hidden)return
@@ -87,5 +115,5 @@ export function soundBank(){
   g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d)
   o.connect(g);g.connect(master);track(o);o.start(t);o.stop(t+d)
  }
- return {unlock,stop,play,shot,toggle,tone}
+ return {unlock,stop,play,shot,reload,toggle,tone}
 }

@@ -126,7 +126,16 @@ export function detect(j){
  const breadth=Math.max(width,(lower-y)*.33)
  const hipX=hips.length===2?(hips[0].x+hips[1].x)/2:x
  const hipWidth=hips.length===2?Math.min(breadth*1.08,Math.max(.68*breadth,Math.abs(hips[0].x-hips[1].x))):.84*breadth
- return {status:'single',x,y,width:breadth,hipX,hipWidth,bottom:Math.min(.995,lower)}
+ // A paired wrist estimate is optional and used only for the other player's
+ // brief muzzle effect. It never affects acquisition, aim or scoring.
+ const a=one(9),b=one(10)
+ let hands=null
+ if(a?.s>.48&&b?.s>.48&&Math.abs(a.x-b.x)<breadth*.9&&
+    Math.abs(a.y-b.y)<(lower-y)*.35&&Math.abs((a.x+b.x)/2-x)<breadth*.86){
+  const cy=(a.y+b.y)/2
+  if(cy>y-(lower-y)*.28&&cy<lower)hands={x:(a.x+b.x)/2,y:cy}
+ }
+ return {status:'single',x,y,width:breadth,hipX,hipWidth,bottom:Math.min(.995,lower),hands}
 }
 
 // Interpolate along the visible torso when a player leans sideways.

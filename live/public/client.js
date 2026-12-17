@@ -374,7 +374,8 @@ function renderPlayers(t,dx,dy){
    const offset=(offsets.get(p.id)??desired)
    const smoothed=offset+(desired-offset)*Math.min(1,dt*18)
    offsets.set(p.id,smoothed)
-   x=cx+scale*(dx+slot*.51+smoothed-from*.68)
+   const spacing=Math.min(.51,Math.max(.30,w/scale*.5-.305))
+   x=cx+scale*(dx+slot*spacing+smoothed-from*.68)
    y=cy+scale*(dy+.055+Math.cos(phase*2.8)*.004)
    r=scale*(slot===0?.245:.212)
   }
@@ -403,7 +404,7 @@ function renderPlayers(t,dx,dy){
   }else{
    art.strokeStyle=tint;art.lineWidth=2;art.strokeRect(-r,-r,r*2,r*2)
   }
-  art.fillStyle='#090c12df';art.fillRect(-54,-r-29,108,23)
+  art.translate(Math.max(58-x,Math.min(w-x-58,0)),0);art.fillStyle='#090c12df';art.fillRect(-54,-r-29,108,23)
   art.fillStyle=tint;art.fillRect(-54,-r-29,4,23)
   art.fillStyle='#fff';art.font='16px Barlow';art.textAlign='center'
   art.fillText(p.reload>t?'RELOADING':p.name,0,-r-12,96)

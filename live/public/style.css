@@ -118,3 +118,15 @@ header button{min-height:36px;width:38px}.kicker,footer{font-size:10px}
 #game #top #center{font:26px Arial}
 
 #game #stick[hidden]{display:none!important}#game #stick i{pointer-events:none}#game #center{font-family:Arial}#game #shield svg,#game #reload svg{width:48%;height:48%}#game #shield,#game #reload{border:1px solid #fffc}
+
+#game #bottom{justify-content:center;gap:4px;bottom:max(6px,env(safe-area-inset-bottom))}
+#game #bottom>div{background:#090d14d4;min-width:86px;padding:3px 12px 0}
+#game #health{border-radius:6px 0 0 6px}
+#game #ammo{border-radius:0 6px 6px 0}
+#game #stick{z-index:1}
+@media (max-height:390px){#game #bottom>div{font-size:20px;min-width:74px}}
+@media (orientation:portrait) and (pointer:coarse),(orientation:portrait) and (max-width:800px){
+ dialog[open]::after{visibility:visible;content:"Turn your phone sideways to continue";position:fixed;inset:0;display:grid;place-items:center;padding:10vw;background:#0b0d12;text-align:center;font:32px Teko;color:white}
+}
+@media print{dialog[open]::after{display:none}}
+

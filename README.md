@@ -1,6 +1,6 @@
 # REALM AR
 
-A landscape mobile game with a 60-second solo shooting range and a 90-second two-player camera duel.
+Your surroundings are the play space. Hold your phone in landscape for a 60-second solo drill or a 90-second two-player duel. Both use a live camera feed.
 
 ## Deploy on Vercel
 
@@ -14,11 +14,24 @@ A landscape mobile game with a 60-second solo shooting range and a 90-second two
 
 ## Play
 
-- **Solo practice** gives you moving plates, 16 rounds per magazine, automatic and manual reloads, center-hit bonuses, streaks, accuracy and a personal best on this device. Choose Camera practice for a rear-camera backdrop or Virtual range to play without camera access. Drag the scene to aim, hold Fire and tap Center to reset. Motion aiming is optional on supported phones. Pause freezes the timer. Use the × on the pause menu to resume or Exit practice to leave.
+- **Solo practice** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 16 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
 - **Camera check** previews body detection on the device. Tap × to stop the camera and return home.
-- **Live duel** takes two consenting players in the same clear space. Create a room, copy the invite link or share the six-character room code, then enable both cameras. The host starts the match. Live Duel includes respawns. Last Standing gives each player one life. Fire, reload and shield are also bound to Space, R and S.
+- **Live duel** takes two consenting players in the same clear space. Create a room, copy the invite link or share the six-character room code, then enable both cameras. The host starts the match. Live Duel includes respawns. Last Standing gives each player one life. The name and health bar follow your friend's upper body.
+- Hold **Fire** to keep firing. The button above it toggles the red-dot sight. Use the circular arrow to reload or wait for the automatic reload. The shield is available in multiplayer. Keyboard controls are Space for fire, Q for sights, R for reload and S for shield.
 
 Only keep your friend in frame. The camera maps one detected upper body to the other seat and cannot verify anyone's identity. The detector can miss bystanders, occlusion or partial poses. Keep shoulders and hips visible. Camera frames stay on the device. See [model details](live/MODEL.md).
+
+## Camera and rendering
+
+The game requests the rear camera and processes the visible crop on the device. Frame-to-frame motion estimates move the plates and short-lived shot effects with the scene. The weapon follows phone movement and responds to the brightness, color and direction of light sampled from the video. On low-detail surfaces, solo practice can use the phone's gyroscope when available. Drag and Center work independently of motion permission.
+
+These are short-term estimates. Fast pans, low light and blank walls can cause drift. There is no persistent 3D room scan, shared spatial map, wall collision or depth occlusion. The live video remains visible throughout play. No prerecorded play space is bundled.
+
+The 3D model uses WebGL 2. Slower devices can lower the resolution of the 3D overlay automatically. If WebGL is unavailable, the game keeps the camera, reticle, effects and gameplay available without the weapon model or sight. The game requests no microphone access.
+
+## Audio credits
+
+The locally served sound bank combines edited CC0 recordings from [Gunshots by kurt](https://opengameart.org/content/gunshots) and [Gun Reload Sound Effects by BMacZero](https://opengameart.org/content/gun-reload-sound-effects). The mix includes pitch and filter changes, transient layers, reflections, three shot variations, timed reload sounds, synthetic brass clinks and plate resonance. The speaker button on the home screen toggles the audio.
 
 ## Development
 

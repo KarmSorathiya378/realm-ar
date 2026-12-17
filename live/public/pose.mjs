@@ -123,7 +123,19 @@ export function detect(j){
  if(!hips.length&&!(face&&y>.32&&width>.095&&Math.min(l.s,r.s)>.62))return {status:'search'}
  const lower=hips.length?hips.reduce((s,p)=>s+p.y,0)/hips.length:y+width*2.35
  if(lower-y>.62||lower-y<.075||x<.015||x>.985)return {status:'search'}
- return {status:'single',x,y,width:Math.max(width,(lower-y)*.33),bottom:Math.min(.995,lower)}
+ const breadth=Math.max(width,(lower-y)*.33)
+ const hipX=hips.length===2?(hips[0].x+hips[1].x)/2:x
+ const hipWidth=hips.length===2?Math.min(breadth*1.08,Math.max(.68*breadth,Math.abs(hips[0].x-hips[1].x))):.84*breadth
+ return {status:'single',x,y,width:breadth,hipX,hipWidth,bottom:Math.min(.995,lower)}
+}
+
+// Interpolate along the visible torso when a player leans sideways.
+export function onTorso(p,x,y){
+ if(y<p.y||y>p.bottom||p.bottom<=p.y)return false
+ const f=(y-p.y)/(p.bottom-p.y)
+ const center=p.x+(p.hipX-p.x)*f
+ const width=p.width+(p.hipWidth-p.width)*f
+ return Math.abs(x-center)<=width*.59
 }
 // Build a small self-contained WebAssembly SIMD matrix kernel, falling back to JS.
 // Arguments: input, output, weights, bias, pixels, input stride, output stride (bytes).

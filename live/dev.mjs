@@ -1,12 +1,13 @@
+import './build.mjs'
 import {readFile} from 'node:fs/promises'
 import {extname} from 'node:path'
 import {createArena} from './src/arena.js'
-const mime={'.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.woff2':'font/woff2','.webp':'image/webp','.json':'application/json','.svg':'image/svg+xml'}
+const mime={'.wav':'audio/wav','.js':'text/javascript','.mjs':'text/javascript','.html':'text/html','.css':'text/css','.woff2':'font/woff2','.webp':'image/webp','.json':'application/json','.svg':'image/svg+xml'}
 const server=createArena({serve:async(req,res)=>{
  const file=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html'
  try{
   if(!/^[a-zA-Z0-9.-]+$/.test(file)||file.includes('..'))throw Error()
-  const data=await readFile(new URL('./public/'+file,import.meta.url))
+  const data=await readFile(new URL('../dist/'+file,import.meta.url))
   res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'}).end(data)
  }catch{res.writeHead(404).end()}
 }})

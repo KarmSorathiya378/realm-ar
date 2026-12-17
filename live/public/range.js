@@ -5,7 +5,7 @@ export function range(start, random = Math.random) {
   start, end: start + 60000, hits: 0, shots: 0, score: 0, streak: 0, best: 0,
   ammo: 16, reload: 0, last: -Infinity, aimX: 0, aimY: 0, index: 0
  }
- let born = start, x = 0, y = 0, phase = 0
+ let born = start, x = 0, y = 0, phase = 0, lastHit = null
  function next(t) {
   state.index++
   born = t + 230
@@ -44,17 +44,23 @@ export function range(start, random = Math.random) {
   state.hits++;state.streak++
   state.best=Math.max(state.best,state.streak)
   const points=(center?150:100)+10*Math.min(5,state.streak-1)
+  lastHit={x:target.dx+state.aimX,y:target.dy+state.aimY,r:target.r,t}
   state.score+=points;next(t)
   return {points,center}
  }
  function shift(delta) {
   born+=delta
+  if(lastHit)lastHit.t+=delta
   for(const k of ['start','end','last','reload'])if(state[k]||k==='start')state[k]+=delta
  }
- return {state,aim,tick,reload,fire,shift}
+ function falling(t){
+  if(!lastHit||t<lastHit.t||t>=lastHit.t+225)return null
+  return {dx:lastHit.x-state.aimX,dy:lastHit.y-state.aimY,r:lastHit.r,fall:(t-lastHit.t)/225}
+ }
+ return {state,aim,tick,reload,fire,shift,falling}
 }
 
-export function drawPlate(ctx,target,w,h) {
+export function drawPlate(ctx,target,w,h,mesh=false) {
  if(!target)return false
  const {dx,dy,r,remaining,distance}=target
  const x=w/2+dx*h,y=h/2+dy*h,size=r*h
@@ -67,12 +73,14 @@ export function drawPlate(ctx,target,w,h) {
  }else{
   ctx.translate(x,y)
   ctx.scale(size,size)
-  ctx.shadowColor='#0009';ctx.shadowBlur=8
-  for(const [radius,color] of [[1,'#10151e'],[.91,'#fff3dc'],[.76,'#172634'],[.52,'#fff3dc'],[.38,'#ff5b1c'],[.08,'#ffe8ce']]){
-   ctx.fillStyle=color;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill()
-   ctx.shadowBlur=0
+  if(!mesh){
+   ctx.shadowColor='#0009';ctx.shadowBlur=8
+   for(const [radius,color] of [[1,'#10151e'],[.91,'#fff3dc'],[.76,'#172634'],[.52,'#fff3dc'],[.38,'#ff5b1c'],[.08,'#ffe8ce']]){
+    ctx.fillStyle=color;ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);ctx.fill()
+    ctx.shadowBlur=0
+   }
   }
-  ctx.lineWidth=.09;ctx.strokeStyle=remaining>.25?'#54ecc7':'#ff7032'
+  ctx.lineWidth=.064;ctx.strokeStyle=remaining>.25?'#54ecc7':'#ff7032'
   ctx.beginPath();ctx.arc(0,0,1.11,-Math.PI/2,Math.PI*(2*remaining-.5));ctx.stroke()
  }
  ctx.restore()

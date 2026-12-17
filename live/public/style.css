@@ -139,7 +139,15 @@ dialog h2{margin-top:0;overflow-wrap:anywhere}
 #game.training #fx{pointer-events:auto;touch-action:none;cursor:grab}
 #game.training #shield,#game:not(.training) #resetAim{display:none}
 #game.training #resetAim{position:absolute;bottom:17%;left:var(--edge);padding:0 14px;background:#10151dc9;touch-action:manipulation}
-#game.training #info:not([hidden]){bottom:14%;pointer-events:none}
+#game.training #info:not([hidden]){bottom:auto;top:14%;pointer-events:none}
+#game #aim{width:var(--u);height:var(--u);right:calc(max(6vw,var(--edge)) + .21 * var(--u));bottom:calc(21% + 1.45 * var(--u) + 13px);background:#090e1599;border:1px solid #fffd}
+#game #aim svg{width:60%;height:60%}
+#game #aim[aria-pressed=true]{border-color:#ffb97d;background:#b14720bf;box-shadow:0 0 0 4px #ff6c2645}
+#game #fire{background:#c64d1e87;border-color:#ffe0bddd}
+#game #fire:active{background:#ef602ccc}
+#game #reload,#game #shield{background:#090e1599}
+#game.training #resetAim{border-radius:22px;font-size:15px;left:max(var(--edge),6vw);bottom:21%}
+@media(max-height:355px){#game #aim{bottom:calc(24% + 1.45 * var(--u) + 12px)}}
 #game.training #health{font-variant-numeric:tabular-nums}
 #menu .buttons button{touch-action:manipulation}
 #practice{background:#12151ab0;font-size:16px}

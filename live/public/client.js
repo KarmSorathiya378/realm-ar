@@ -1,26 +1,35 @@
+import {observeScene} from './scene.js'
+import {onTorso} from './pose.mjs'
+import {effects} from './effects.js'
+import {soundBank} from './sound.js'
 import {range,drawPlate} from './range.js'
 import {createTracker} from './tracker.js';import {rig} from './view.js'
 const $=id=>document.getElementById(id)
-const paths={cross:'M5 5L19 19M19 5L5 19',pause:'M8 5V19 M16 5V19',arrow:'M4 12h16m-6-6 6 6-6 6',play:'M6 3v18l14-9Z',users:'M11 11a4 4 0 1 0-1 0Z M2 21v-2q0-5 8-5t8 5v2 M17 3q6 4 0 8 M19 15q4 1 3 6',code:'M4 4h16v16H4z M8 12h8 M12 8l4 4-4 4',sound:'M2 9h5l6-5v16l-6-5H2Z M16 8q4 4 0 8 M19 5q7 7 0 14',mute:'M2 9h5l6-5v16l-6-5H2Z M16 9l6 6m0-6-6 6',shield:'M12 2 3 6v7q2 6 9 9 7-3 9-9V6Z',reload:'M21 12a9 9 0 1 1-3-7l3 3 M21 2v6h-6',fire:'M12 4a8 8 0 1 1-.01 0M12 1v6m0 10v6M1 12h6m10 0h6M12 11v2'}
+const paths={aim:'M4 9V5h4m8 0h4v4m0 6v4h-4m-8 0H4v-4 M12 7a5 5 0 1 1-.01 0 M12 11v2',cross:'M5 5L19 19M19 5L5 19',pause:'M8 5V19 M16 5V19',arrow:'M4 12h16m-6-6 6 6-6 6',play:'M6 3v18l14-9Z',users:'M11 11a4 4 0 1 0-1 0Z M2 21v-2q0-5 8-5t8 5v2 M17 3q6 4 0 8 M19 15q4 1 3 6',code:'M4 4h16v16H4z M8 12h8 M12 8l4 4-4 4',sound:'M2 9h5l6-5v16l-6-5H2Z M16 8q4 4 0 8 M19 5q7 7 0 14',mute:'M2 9h5l6-5v16l-6-5H2Z M16 9l6 6m0-6-6 6',shield:'M12 2 3 6v7q2 6 9 9 7-3 9-9V6Z',reload:'M21 12a9 9 0 1 1-3-7l3 3 M21 2v6h-6',fire:'M12 4a8 8 0 1 1-.01 0M12 1v6m0 10v6M1 12h6m10 0h6M12 11v2'}
 const icon=id=>'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(b=>b.innerHTML=icon(b.dataset.icon))
-for(let id of ['sound','shield','reload','fire'])$(id).innerHTML=icon(id)
-let audio,muted=false
-function tone(f=500,end=220,d=.12,v=.06,delay=0,type='sine'){
- if(muted||!audio)return
- let o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+delay
- o.type=type;o.frequency.setValueAtTime(f,t);o.frequency.exponentialRampToValueAtTime(end,t+d)
- g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+d)
- o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+d)
-}
-function unlock(){try{audio??=new AudioContext();audio.resume()}catch{}}
-$('sound').onclick=()=>{unlock();muted=!muted;$('sound').innerHTML=icon(muted?'mute':'sound');tone()}
+for(let id of ['sound','aim','shield','reload','fire'])$(id).innerHTML=icon(id)
+const sound=soundBank(),scene=observeScene(),fxShots=effects()
+const {tone,unlock}=sound
+$('sound').onclick=()=>{$('sound').innerHTML=icon(sound.toggle()?'mute':'sound');tone()}
 const panel=$('panel'),cam=$('cam'),game=$('game'),fx=$('fx'),ctx=fx.getContext('2d')
 let cameraReady=false,drill=null,drag=null,pausedAt=0,gyro=false,startedFullscreen=false
 const layer=$('rangeLayer'),plates=layer.getContext('2d')
 let room,preview=false,me,clock=0,epoch=0,seq=0,playing=false,paused=false,held=false,render,stream,tracker
-let hit,flash,noticeUntil,shotTime,reloadAt,sway=0,targets=[],sparks=[],lastHP,lastAmmo,lastCountdown
+let hit,noticeUntil,shotTime,reloadAt,sway=0,targets=[],lastHP,lastAmmo,lastCountdown
+let ads=0,aiming=false,lastFrame=0,pitch=0,shotVisual=0,pendingShot=false
+function aim(value){
+ aiming=!!(value&&render)
+ $('aim').setAttribute('aria-pressed',String(aiming))
+}
+function toggleAim(){if(playing&&!preview&&!paused&&!reloadAt&&me.hp>0)aim(!aiming)}
+$('aim').onclick=toggleAim
+function clearEffects(){
+ scene.reset();fxShots.clear();render?.clear();aim(false)
+ ads=sway=pitch=lastFrame=shotVisual=0;pendingShot=false
+}
 function stopCamera(){
+ clearEffects();sound.stop()
  cameraReady=false;tracker?.stop();tracker=null
  stream?.getTracks().forEach(t=>t.stop());stream=null;cam.pause();cam.srcObject=null
  targets=[];held=false
@@ -48,7 +57,7 @@ function leave(){
  room=null;preview=false;clock=0;seq=0
  if(location.search)history.replaceState({},'',location.pathname)
 }
-$('help').onclick=()=>popup('How to play','<p>Solo practice gives you 60 seconds to hit moving plates. Drag the scene to line up a shot. Tap Center to reset your aim.</p><p>For a live duel, play with one consenting friend in a clear space. Both phones need camera access. Share the invite link or room code and tap Enable camera.</p><p>Keep each other in view from shoulders to hips. A name bar follows the visible player. The game assumes the one person it sees is your rival. Keep bystanders out of view.</p><p>Tap fire to tag, the circular arrow to reload and the shield for cover. The camera stays on your phone.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
+$('help').onclick=()=>popup('How to play','<p>Your surroundings are the arena. Play in landscape in a clear space. Solo practice gives you 60 seconds to hit moving plates. Turn your phone or drag to aim. Tap Center to reset.</p><p>For a live duel, play with one consenting friend in a clear space. Both phones need camera access. Share the invite link or room code and tap Enable camera.</p><p>Keep each other in view from shoulders to hips. A name bar follows the visible player. The game assumes the one person it sees is your rival. Keep bystanders out of view.</p><p>Hold Fire to tag. Tap the sight above Fire to aim, the circular arrow to reload and the shield for cover. Camera processing stays on this phone.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
 let socket=null,session='',retryTimer=0,attempts=0,activeCode=''
 function drop(){
  clearTimeout(retryTimer)
@@ -114,7 +123,9 @@ function receive(r){
  else if(!r.start){updateLobby();if(cameraReady&&!me.ready&&game.classList.contains('waiting'))send('ready')}
  else if(!old.start)begin()
  if(playing){
-  for(const rival of r.players)if(rival!==me&&rival.shot>(old.players.find(q=>q.id===rival.id)?.shot||0)){impact(.06,.065);tone(115,32,.17,.08)}
+  for(const rival of r.players)if(rival!==me&&rival.shot>(old.players.find(q=>q.id===rival.id)?.shot||0)){
+   if(!paused)sound.shot(true,targets[0]?.pan||0)
+  }
   if(lastHP>me.hp)hurt()
   if(lastAmmo>0&&me.reload&&!reloadAt)animateReload()
   const prior=old.players.find(a=>a.id===me.id)
@@ -167,21 +178,28 @@ function updateLobby(){
 }
 $('train').onclick=practiceMenu
 function practiceMenu(){
- popup('Solo practice','<p>60 seconds · moving targets · 16 rounds</p><p>Drag to aim, hold Fire to shoot. Center hits earn bonus points. Camera mode also supports turning your phone when motion is available.</p><button id=backyard class=hot>Camera practice</button><button id=indoor>Virtual range</button>')
- $('indoor').onclick=()=>startRange(false)
- $('backyard').onclick=()=>startRange(true)
+ popup('Solo practice','<p>Hit moving plates in your own space. You have 60 seconds and 16 rounds per magazine.</p><p>Turn your phone or drag to aim. Hold Fire to shoot. Tap Center to recenter the plates. Camera access is required.</p><button id=backyard class=hot>Start camera practice</button>')
+ $('backyard').onclick=startRange
 }
-async function startRange(camera){
+function hasCamera(){
+ const track=stream?.getVideoTracks()[0]
+ return track?.readyState==='live'&&!track.muted&&!cam.paused&&cam.readyState>=2
+}
+async function startRange(){
  const ticket=++epoch
- unlock();landscape()
- if(camera&&!stream){
-  $('backyard').disabled=true
-  $('indoor').disabled=true
+ unlock()
+ if(!stream||stream.getVideoTracks()[0]?.readyState!=='live'){
+  stopCamera()
+  $('backyard')?.setAttribute('disabled','')
   try{
    const motion=window.DeviceMotionEvent
    gyro=!!motion
-   if(motion?.requestPermission)Promise.resolve().then(()=>motion.requestPermission()).then(v=>{if(ticket===epoch)gyro=v==='granted'}).catch(()=>{if(ticket===epoch)gyro=false})
-   const input=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
+   if(motion?.requestPermission){
+    gyro=false
+    try{motion.requestPermission().then(v=>{if(ticket===epoch)gyro=v==='granted'}).catch(()=>{})}catch{}
+   }
+   landscape()
+   const input=await openCamera()
    if(epoch!==ticket){input.getTracks().forEach(track=>track.stop());return}
    stream=input;cam.hidden=false;cam.srcObject=stream;game.hidden=false;game.classList.add('waiting')
    await cam.play()
@@ -189,7 +207,7 @@ async function startRange(camera){
   }catch{
    if(epoch!==ticket)return
    stopCamera();game.hidden=true;gyro=false
-   practiceMenu();error('Camera unavailable. Try the virtual range or allow camera access.')
+   practiceMenu();error('Allow rear camera access in your browser, then try again.')
    return
   }
  }
@@ -198,19 +216,31 @@ async function startRange(camera){
 }
 function pauseRange(){
  if(!playing||paused||!drill)return
- pausedAt=now();held=false;drag=null;paused=true
- function resume(){
+ pausedAt=now();held=false;drag=null;paused=true;sound.stop();clearEffects()
+ async function resume(){
+  unlock()
+  if(!hasCamera()){
+   if(!stream||stream.getVideoTracks()[0]?.readyState!=='live'){
+    stopCamera();game.hidden=true;$('home').hidden=false;playing=paused=false;drill=null
+    practiceMenu();error('Camera disconnected. Start practice again to reconnect.')
+    return
+   }
+   try{await cam.play()}catch{}
+   if(!paused||!drill)return
+   if(!hasCamera()){error('Camera paused. Return to the browser and tap Resume.');return}
+  }
   const delta=now()-pausedAt
   drill.shift(delta);room.start=me.start;room.end=me.end
   if(reloadAt)reloadAt+=delta
   if(shotTime)shotTime+=delta
+  if(reloadAt)sound.play('reload',.8,{skip:(now()-reloadAt)/1000})
   paused=false;panel.close()
  }
  popup('Paused','<button id=resume class=hot>Resume</button><button id=restart>Restart</button><button id=quit>Exit practice</button>',resume)
- $('resume').onclick=resume;$('restart').onclick=()=>startRange(!!stream);$('quit').onclick=leave
+ $('resume').onclick=resume;$('restart').onclick=startRange;$('quit').onclick=leave
 }
 function finishRange(){
- playing=held=paused=false;drag=null
+ playing=held=paused=false;drag=null;sound.stop();clearEffects()
  const accuracy=me.shots?Math.round(100*me.hits/me.shots):0
  let record=me.score
  try{
@@ -218,10 +248,10 @@ function finishRange(){
   localStorage.realmBest=String(record)
  }catch{}
  popup(me.score+' points','<div class=split>Hits<span>'+me.hits+' / '+me.shots+'</span></div><div class=split>Accuracy<span>'+accuracy+'%</span></div><div class=split>Best streak<span>'+me.best+'</span></div><div class=split>Personal best<span>'+record+'</span></div><button id=restart class=hot>Play again</button><button id=quit>Home</button>')
- $('restart').onclick=()=>startRange(!!stream);$('quit').onclick=leave
+ $('restart').onclick=startRange;$('quit').onclick=leave
  tone(370,810,.32)
 }
-$('resetAim').onclick=()=>{if(drill){me.aimX=me.aimY=0}}
+$('resetAim').onclick=()=>{if(drill){me.aimX=me.aimY=0;scene.reset();fxShots.clear()}}
 fx.onpointerdown=e=>{
  if(!playing||!drill||paused||drag)return
  fx.setPointerCapture(e.pointerId)
@@ -230,46 +260,31 @@ fx.onpointerdown=e=>{
 fx.onpointermove=e=>{
  if(!drill||!drag||e.pointerId!==drag.id)return
  const dx=(drag.x-e.clientX)/h,dy=(drag.y-e.clientY)/h
- drill.aim(dx,dy);sway=Math.max(-1,Math.min(1,dx*14))
+ drill.aim(dx,dy);nudge(dx,dy)
  drag.x=e.clientX;drag.y=e.clientY
 }
 fx.onlostpointercapture=()=>drag=null
 window.addEventListener('devicemotion',e=>{
  if(!playing||!drill||!stream||!gyro||paused||drag||!e.rotationRate)return
- const {alpha=0,beta=0}=e.rotationRate
+ const {gamma=0,beta=0}=e.rotationRate
  const sign=(screen.orientation?.angle??window.orientation)===270||window.orientation===-90?-1:1
  const dt=Math.min(60,e.interval||16)/1000
  const step=v=>Math.abs(v)>1.2?v*dt/50:0
- drill.aim(-sign*step(beta),sign*step(alpha))
+ scene.rotate(-sign*step(beta),sign*step(gamma))
 })
+function nudge(dx,dy){
+ sway=Math.max(-1,Math.min(1,sway*.57+dx*8))
+ pitch=Math.max(-1,Math.min(1,pitch*.57+dy*8))
+}
 function renderRange(t){
  const q=drill.tick(t)
- plates.clearRect(0,0,w,h)
- if(!stream){
-  const g=plates.createLinearGradient(0,0,0,h)
-  g.addColorStop(0,'#101b2b');g.addColorStop(.57,'#2e4654');g.addColorStop(.58,'#1a2b38');g.addColorStop(1,'#091016')
-  plates.fillStyle=g;plates.fillRect(0,0,w,h)
-  plates.save()
-  plates.translate(cx-me.aimX*h,cy-me.aimY*h)
-  plates.lineWidth=1;plates.strokeStyle='#b7e2ff26'
-  const unit=h/5
-  plates.beginPath()
-  for(let i=-15;i<=15;i++){
-   plates.moveTo(i*unit,-h);plates.lineTo(i*unit,h)
-   plates.moveTo(-2*w,i*unit);plates.lineTo(2*w,i*unit)
-  }
-  plates.stroke()
-  for(let i=-5;i<=5;i++){
-   plates.fillStyle='#d2f5ff33';plates.fillRect(i*unit-2,-2,4,4)
-   plates.fillStyle='#ff864b';plates.fillRect(i*unit-9,-h*.34,18,3)
-  }
-  plates.restore()
- }
- const inside=drawPlate(plates,q,w,h)
+ const inside=drawPlate(plates,q,w,h,!!render)
  targets=q?[{inside}]:[]
- $('info').hidden=t>room.start+2700
- $('info').textContent='Drag to aim · Hold fire'
+ $('info').hidden=t>=room.start
+ if(!$('info').hidden)$('info').textContent='Turn or drag to aim · Hold Fire'
+ return q||drill.falling(t)
 }
+const openCamera=()=>navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
 $('practice').onclick=()=>{
  preview=true
  popup('Camera check','<p>See a live preview with one consenting friend. Keep shoulders and hips visible. No room or printed marker needed.</p><button id=live class=hot>Enable camera</button>')
@@ -284,7 +299,7 @@ async function enable(){
  if($('retry'))$('retry').disabled=true
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error()
-  const device=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
+  const device=await openCamera()
   if(token!==epoch){device.getTracks().forEach(t=>t.stop());return}
   stream=device;cam.hidden=false;cam.srcObject=device
   step='model'
@@ -307,7 +322,7 @@ async function enable(){
  }
 }
 function begin(){
- if(!drill&&(!stream||!tracker))return
+ if(!stream||!drill&&!tracker)return
  if(drill){
   clock=0;me=Object.assign(drill.state,{hp:100,next:0,shield:0})
   room={players:[me],start:me.start,end:me.end,mode:'range'}
@@ -316,19 +331,23 @@ function begin(){
   me={name:'You',hp:100,ammo:16,score:0}
   room={players:[me],start:now(),end:Infinity,mode:'check'}
  }
- if(!preview&&render===undefined){try{render=rig($('gl'))}catch{render=null}}
+ if(!preview&&render===undefined){
+  try{render=rig($('gl'))}catch(e){render=null;console.warn('3D view unavailable',e)}
+ }
+ clearEffects()
+ $('aim').hidden=!render
  panel.close();$('home').hidden=true;game.hidden=false
  game.classList.remove('waiting');game.classList.toggle('preview',preview)
  game.classList.toggle('training',!!drill)
- layer.hidden=!drill;cam.hidden=!!drill&&!stream
+ layer.hidden=preview;cam.hidden=false
  $('info').hidden=true
  $('exit').innerHTML=icon(preview?'cross':'pause')
  $('exit').setAttribute('aria-label',preview?'Close camera':'Pause')
- lastHP=100;lastAmmo=16;playing=true;paused=false;held=false;hit=flash=shotTime=reloadAt=noticeUntil=lastCountdown=0;targets=[];sparks=[];resize()
+ lastHP=100;lastAmmo=16;playing=true;paused=false;held=false;hit=shotTime=reloadAt=noticeUntil=lastCountdown=0;targets=[];resize()
  $('notice').textContent='';$('score').textContent=preview?'CAMERA CHECK':''
 }
 function results(){
- playing=held=paused=false
+ playing=held=paused=false;sound.stop();clearEffects()
  game.classList.add('waiting')
  const ranked=[...room.players].sort((a,b)=>room.mode==='royale'?b.hp-a.hp||b.score-a.score:b.score-a.score||b.hp-a.hp)
  let title=ranked.length<2?'Rival left':ranked[0].score===ranked[1].score&&ranked[0].hp===ranked[1].hp?'Draw':ranked[0].id===me.id?'Victory':'Round over'
@@ -339,7 +358,7 @@ function results(){
 $('exit').onclick=()=>{
  if(preview)return leave()
  if(drill){pauseRange();return}
- held=false;paused=true;tracker?.clear();targets=[]
+ held=false;paused=true;tracker?.clear();targets=[];clearEffects();sound.stop()
  popup('Match menu','<p>Match time continues while this menu is open.</p><button id=resume class=hot>Resume</button><button id=quit>Leave match</button>',resume)
  function resume(){panel.close();paused=false}
  $('resume').onclick=resume;$('quit').onclick=leave
@@ -351,7 +370,7 @@ const invite=new URLSearchParams(location.search).get('join')
 if(invite)form('join',invite)
 let w,h,cx,cy,scale
 function resize(){
- drag=null
+ drag=null;scene.reset();fxShots.clear()
  tracker?.clear();held=false;targets=[]
  w=innerWidth;h=innerHeight;cx=w/2;cy=h/2;scale=Math.min(w,h)
  const ratio=Math.min(devicePixelRatio,1.6)
@@ -360,15 +379,9 @@ function resize(){
 }
 window.addEventListener('resize',resize)
 function ready(){return playing&&!preview&&!paused&&me.hp>0&&now()>=room.start&&now()<room.end}
-function impact(length,gain,delay=0){
- if(!audio||muted)return
- const b=audio.createBuffer(1,Math.floor(audio.sampleRate*length),audio.sampleRate),d=b.getChannelData(0)
- for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*gain*(1-i/d.length)**2
- const n=audio.createBufferSource();n.buffer=b;n.connect(audio.destination);n.start(audio.currentTime+delay)
-}
 function animateReload(){
- reloadAt=now()
- impact(.05,.1,.18);impact(.11,.07,.43);impact(.05,.19,.88);impact(.04,.09,1.09);tone(230,70,.1,.11,.88,'triangle')
+ reloadAt=now();aim(false)
+ sound.play('reload',.8)
 }
 function reload(){
  if(!ready()||me.ammo===16||reloadAt||me.reload)return
@@ -384,35 +397,44 @@ function shield(){
 function hurt(){
  $('damage').style.transition='none';$('damage').style.opacity=1
  setTimeout(()=>{$('damage').style.transition='opacity .5s';$('damage').style.opacity=0},70)
- tone(130,35,.24,.21,0,'triangle');navigator.vibrate?.(30)
+ sound.play('armor',.69);navigator.vibrate?.(30)
 }
 function shoot(t){
  if(!online||document.hidden||innerHeight>innerWidth||!ready()||reloadAt||me.reload||t-shotTime<185||!me.ammo)return
- if(!drill&&(cam.paused||!targets.length||performance.now()>targets[0].expires))return
+ if(!hasCamera())return
+ if(!drill){
+  const rival=room.players.find(q=>q.id!==me.id)
+  const latest=tracker.sample(cam,w,h)
+  if(!rival?.hp||latest.status!=='single'||performance.now()>latest.expires)return
+  targets=[targetFor(latest,rival)]
+ }
  const result=drill?.fire(t)
  if(drill&&!result)return
- shotTime=t;flash=t
+ shotTime=t;pendingShot=true
  const enemy=targets.find(a=>a.inside)?.player
- impact(.035,.19);tone(158,36,.19,.28,0,'triangle');tone(72,30,.21,.17);navigator.vibrate?.(10)
+ const kind=drill?(result.points?'plate':'miss'):enemy?(enemy.shield>t?'shield':'player'):'miss'
+ fxShots.fire(kind,ads)
+ sound.shot();navigator.vibrate?.(10)
  if(drill){
   if(!me.ammo)animateReload()
   if(result.points)message((result.center?'BULLSEYE  ':'')+'+'+result.points,440)
  }else send('fire',enemy?.id)
- if(result?.points||enemy&&enemy.shield<=t){
-  hit=t;tone(1050,1320,.09,.045,.065)
-  for(let i=0;i<12;i++)sparks.push({t,x:Math.random()*2-1,y:Math.random()*2-1})
+ if(kind!=='miss'){
+  if(kind!=='shield')hit=t
+  sound.play(kind==='player'?'armor':'plate',kind==='player' ? .53 : .35,{delay:.047,rate:kind==='shield'?1.27:.98+Math.random()*.04})
  }
 }
 $('shield').onpointerdown=shield;$('reload').onpointerdown=reload
 $('fire').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);held=true;shoot(now())}
 $('fire').onlostpointercapture=()=>held=false
 window.addEventListener('blur',()=>{held=false;tracker?.clear();targets=[]})
-document.addEventListener('visibilitychange',()=>{held=false;tracker?.clear();targets=[];if(document.hidden&&drill)pauseRange();if(!document.hidden&&stream)cam.play().catch(()=>{})})
+document.addEventListener('visibilitychange',()=>{held=false;tracker?.clear();targets=[];if(document.hidden){sound.stop();scene.reset();if(drill)pauseRange()}if(!document.hidden&&stream)cam.play().catch(()=>{})})
 $('info').onclick=()=>{if(stream)cam.play().catch(()=>{})}
 window.addEventListener('keydown',e=>{
  if(!playing||paused||e.repeat)return
  if(e.code==='Escape'){$('exit').click();return}
  if(e.code==='Space'){e.preventDefault();held=true;shoot(now())}
+ if(e.code==='KeyQ')toggleAim()
  if(e.code==='KeyR')reload()
  if(e.code==='KeyS')shield()
 })
@@ -423,6 +445,9 @@ function line(x,y,u,v,color,width=2){
 function circle(x,y,r,color,width=0){
  ctx.beginPath();ctx.arc(x,y,r,0,2*Math.PI);ctx.fillStyle=ctx.strokeStyle=color
  if(width){ctx.lineWidth=width;ctx.stroke()}else ctx.fill()
+}
+function targetFor(a,p){
+ return {player:p,inside:onTorso(a,.5,.5),expires:a.expires,pan:(a.x-.5)*1.7}
 }
 function renderPlayers(t){
  targets=[]
@@ -438,7 +463,7 @@ function renderPlayers(t){
   return
  }
  $('info').hidden=true
- const x=a.x*w,y=a.y*h,bottom=a.bottom*h,half=Math.max(13,a.width*w*.59)
+ const x=a.x*w,y=a.y*h,bottom=a.bottom*h
  const tagX=Math.min(w-62,Math.max(62,x))
  const tagY=Math.max(81,y-Math.min(105,(bottom-y)*.58))
  const color=p?.shield>t?'#72ebff':'#41e3af'
@@ -450,8 +475,7 @@ function renderPlayers(t){
  ctx.fillStyle=color;ctx.fillRect(-58,1,116*(preview?1:p.hp/100),3)
  ctx.restore()
  if(preview)return
- const inside=Math.abs(x-cx)<half&&cy>=y&&cy<=bottom
- targets=[{player:p,inside,expires:a.expires}]
+ targets=[targetFor(a,p)]
 }
 async function landscape(){
  if(!matchMedia('(pointer:coarse)').matches)return
@@ -468,38 +492,59 @@ window.addEventListener('orientationchange',()=>{held=false;setTimeout(resize,32
 
 function draw(t){
  ctx.clearRect(0,0,w,h)
- const d=t-shotTime,kick=Math.max(0,1-d/155)**2
+ const stamp=performance.now()
+ const dt=Math.min(80,Math.max(0,stamp-lastFrame))
+ lastFrame=stamp
  if(reloadAt&&t-reloadAt>=1350)reloadAt=0
  const progress=reloadAt?Math.max(0,(t-reloadAt)/1350):0
- sway*=.89
- if(drill)renderRange(t)
- else renderPlayers(t)
- if(preview)return
+ if(preview){renderPlayers(t);return}
+ plates.clearRect(0,0,w,h)
  const active=me.hp>0
- $('gl').hidden=!active
- if(active&&render)render(w,h,t/1000,kick,progress,sway)
- if(active&&!render){
-  ctx.save();ctx.translate(cx+scale*.13,cy+scale*(.21-kick*.04));ctx.rotate(-.46+progress*1.5)
-  for(const s of [-1,1]){line(s*.3*scale,.42*scale,s*.044*scale,0,'#252935',scale*.098);circle(s*.044*scale,0,scale*.048,'#4f5969')}
-  line(0,.09*scale,0,-.104*scale,'#15181d',.122*scale);line(0,.06*scale,0,-.116*scale,'#a5a9aa',.081*scale)
-  line(0,.03*scale,0,-.1*scale,'#30dffa',.012*scale);ctx.restore()
+ $('gl').hidden=!active||!render
+ if(!active)aim(false)
+ const fade=Math.exp(-dt/108)
+ sway*=fade;pitch*=fade
+ const step=scene.read(cam,w,h,stamp)
+ if(step){
+  const {dx,dy}=step
+  if(drill&&!drag)drill.aim(dx,dy)
+  fxShots.move(dx,dy);nudge(dx,dy)
  }
+ const plate=drill?renderRange(t):null
+ if(!drill)renderPlayers(t)
+ const destination=aiming&&!reloadAt?1:0
+ ads+=Math.sign(destination-ads)*Math.min(Math.abs(destination-ads),dt/(aiming?175:128))
+ const sight=ads*ads*(3-2*ads)
+ if(pendingShot){shotVisual=stamp;pendingShot=false}
+ const pose=active&&render?render(w,h,stamp,shotVisual,progress,sway,sight,scene.light,pitch,plate):null
+ if(active){
+  const origin=pose?.muzzle||{x:cx+scale*.06,y:cy+scale*.13}
+  // Behind the optic the barrel is occluded. Keep the flash beneath the lens housing.
+  if(sight>.65)origin.y=Math.min(origin.y,cy+.059*h)
+  fxShots.draw(sight>.65?plates:ctx,stamp,w,h,origin)
+ }
+ if(!active)return
  const color=targets.some(a=>a.inside)?'#ff7138':'#fff'
- ctx.shadowColor='#000';ctx.shadowBlur=4
- for(let i=0;i<4;i++){
-  ctx.save();ctx.translate(cx,cy);ctx.rotate(i*Math.PI/2)
-  line(7+kick*6,0,16+kick*6,0,color,2)
-  if(t-hit<130){ctx.rotate(.785);line(9,0,21,0,'#ff5426',4)}
-  ctx.restore()
+ const kick=Math.max(0,pose?.kick||0)
+ ctx.save()
+ ctx.shadowColor='#000';ctx.shadowBlur=3
+ if(!reloadAt){
+  for(let i=0;i<4;i++){
+   ctx.save();ctx.translate(cx,cy);ctx.rotate(i*Math.PI/2)
+   ctx.globalAlpha=1-sight
+   line(7+kick*8,0,15+kick*8,0,color,1.8)
+   if(t-hit>=36&&t-hit<170){
+    ctx.globalAlpha=Math.min(1,(170-(t-hit))/56)
+    ctx.rotate(.785);line(9,0,19,0,'#ff652b',3)
+   }
+   ctx.restore()
+  }
+  if(sight>.88){
+   ctx.shadowColor='#ff2b0a';ctx.shadowBlur=8
+   circle(cx,cy,3.5,'#ff33166b');circle(cx,cy,1.9,'#ff3214');circle(cx,cy,.85,'#fff2d7')
+  }else circle(cx,cy,1.75,color)
  }
- circle(cx,cy,1.8,color);ctx.shadowBlur=0
- if(d<105&&d>=0){
-  ctx.save();ctx.globalCompositeOperation='lighter';ctx.shadowColor='#ffab48';ctx.shadowBlur=15
-  const x=cx+scale*.071,y=cy+scale*.15
-  line(x,y,cx,cy,'#ffd06b',3);circle(x,y,15*(1-d/105),'#fff9dc');ctx.restore()
- }
- sparks=sparks.filter(s=>t-s.t<245&&t>=s.t)
- sparks.forEach(s=>{let u=(t-s.t)*.34;line(cx+s.x*u,cy+s.y*u,cx+s.x*(u+9),cy+s.y*(u+9),'#ffcf79')})
+ ctx.restore()
  if(me.shield>t){ctx.strokeStyle='#65eaff';ctx.lineWidth=12;ctx.strokeRect(0,0,w,h)}
 }
 function frame(){
@@ -508,14 +553,14 @@ function frame(){
  const t=now()
  if(paused)return
  if(drill&&t>=room.end){finishRange();return}
- if(drill&&h>w){pauseRange();return}
+ if(drill&&(h>w||!hasCamera())){pauseRange();return}
  draw(t)
  if(preview)return
  if(held&&online)shoot(t)
  const sec=Math.ceil((room.end-Math.max(t,room.start))/1000),pre=Math.ceil((room.start-t)/1000)
  if(pre>0&&pre!==lastCountdown){tone();lastCountdown=pre}
  $('score').textContent=Math.floor(Math.max(0,sec)/60)+':'+String(Math.max(0,sec)%60).padStart(2,'0')+'   /   '+me.score+(drill?' PTS':' KO')
- $('health').textContent=drill?me.hits+' HITS':'✚ '+me.hp
+ $('health').textContent=drill?me.hits+(me.hits===1?' HIT':' HITS'):'✚ '+me.hp
  $('ammo').textContent=reloadAt||me.reload?'RELOADING':me.ammo+' / 16'
  const cd=Math.ceil((me.next-t)/1000)
  if(cd>0)$('shield').textContent=cd+'s';else if(!$('shield').firstElementChild)$('shield').innerHTML=icon('shield')

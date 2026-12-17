@@ -1,125 +1,133 @@
-import {Renderer,software,Scene,Camera,Group,Basic,Metal,Mesh,Box,Ring,Cylinder,Sun,Flash,Sky,Vec} from './engine.js'
+import * as T from 'three'
+import {V,PI,group,cyl,palette,surface,batch} from '../src/model.js'
+import {steelPlate} from '../src/plate.js'
+import {carbine} from '../src/carbine.js'
+import {hand,sleeve} from '../src/hands.js'
+
+const mix=(a,b,p)=>a+(b-a)*p
+function ramp(v,a,b){
+ const f=Math.min(1,Math.max(0,(v-a)/(b-a)))
+ return f*f*(3-2*f)
+}
+function environment(){
+ const tex=surface(512,256,(c,w,h)=>{
+  const sky=c.createLinearGradient(0,0,0,h)
+  for(const [a,b] of [[0,'#a5bdd8'],[.41,'#eaf5ff'],[.48,'#fff3d4'],[.51,'#242727'],[.6,'#504e45'],[1,'#8b7c68']])sky.addColorStop(a,b)
+  c.fillStyle=sky;c.fillRect(0,0,w,h)
+  c.fillStyle='#2e343b'
+  for(const x of [27,141,300,325,400])c.fillRect(x,100,23,69)
+  c.fillStyle='#fff9d9';c.fillRect(45,38,58,84)
+ })
+ tex.mapping=T.EquirectangularReflectionMapping
+ return tex
+}
+
 export function rig(canvas){
- const gpu=canvas.getContext('webgl2',{alpha:true,antialias:true})
- const renderer=gpu?new Renderer({canvas,alpha:true,antialias:true}):software(canvas)
- const scene=new Scene(),cam=new Camera(53,1,.01,5)
- const iron='#35383c',black='#15171a',rubber='#222323',steel='#62635e',olive='#635f4e',cloth='#3b3d34',leather='#3b3531',amber='!#ff813a'
- const materials=new Map()
- function group(parent,x=0,y=0,z=0){
-  const g=new Group();parent.add(g);g.position.set(x,y,z);return g
- }
- function part(parent,shape,color,x,y,z){
-  if(!materials.has(color)){
-   const soft=[cloth,leather,olive,rubber].includes(color)
-   const paint=color[0]==='!'?new Basic({color:color.slice(1)}):new Metal({color,metalness:soft?.07:.62,roughness:soft?.91:.46})
-   if(gpu&&color[0]!=='!'){
-    paint.onBeforeCompile=shader=>{
-     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
-      '#include <color_fragment>\nfloat grain=fract(sin(dot(floor(gl_FragCoord.xy),vec2(12.9898,78.233)))*43758.5453);diffuseColor.rgb *= 0.90+grain*0.2;')
-    }
-   }
-   materials.set(color,paint)
-  }
-  const m=new Mesh(shape,materials.get(color));parent.add(m);m.position.set(x,y,z);return m
- }
- const box=(g,c,x,y,z,w,h,d,r=.003)=>part(g,new Box(w,h,d,1,r),c,x,y,z)
- function tube(g,c,x,y,z,r1,r2,len,segments=14){
-  const o=part(g,new Cylinder(r1,r2,len,segments),c,x,y,z);o.rotation.x=Math.PI/2;return o
- }
- const root=group(scene),receiver=group(root),bolt=group(root),mag=group(root),left=group(root),right=group(root,.012,-.08,.096)
- // Layered receiver and recessed side plates
- box(receiver,black,0,-.019,.025,.091,.071,.298,.01)
- box(receiver,iron,0,.018,.017,.087,.064,.306,.012)
- tube(receiver,black,0,.016,.18,.036,.039,.064)
- tube(receiver,iron,0,.016,.211,.035,.035,.012)
- box(receiver,black,0,.016,.219,.049,.045,.013,.01)
- box(receiver,steel,0,.016,.225,.03,.006,.005)
- box(receiver,rubber,0,.051,-.029,.054,.011,.34)
- for(let j=0;j<19;j++)box(receiver,j%3===0?iron:black,0,.06,.124-j*.017,.053,.01,.011,.001)
- for(const s of [-1,1]){
-  box(receiver,black,s*.044,.011,.03,.007,.034,.197)
-  box(receiver,steel,s*.047,-.005,.06,.005,.004,.132)
-  box(receiver,iron,s*.049,-.023,-.034,.009,.02,.105)
-  for(let z of [-.093,.006,.117]){
-   const screw=tube(receiver,steel,s*.047,-.018,z,.006,.006,.008,8)
-   screw.rotation.y=Math.PI/2
-  }
- }
- box(bolt,steel,-.051,.017,.036,.01,.014,.083)
- box(bolt,black,-.058,.017,.068,.02,.019,.015)
- // Fore-end, heat shroud, sight and amber alignment dots
- tube(receiver,black,0,.009,-.221,.042,.032,.216,10)
- for(let j=0;j<9;j++)tube(receiver,j===8?steel:iron,0,.009,-.144-j*.021,.042-j*.0008,.042-j*.0008,.014,10)
- tube(receiver,iron,0,.01,-.346,.021,.019,.105)
- tube(receiver,black,0,.01,-.411,.028,.028,.082)
- for(let j=0;j<4;j++)tube(receiver,steel,0,.01,-.386-j*.014,.0285,.0285,.003)
- box(receiver,iron,0,.055,-.287,.024,.088,.021)
- box(receiver,amber,0,.096,-.273,.008,.009,.006)
- box(receiver,iron,0,.071,.064,.073,.019,.055)
- for(let s of [-1,1]){
-  box(receiver,black,s*.031,.094,.06,.014,.043,.037)
-  box(receiver,amber,s*.031,.095,.08,.005,.005,.002)
- }
- box(receiver,black,0,.114,.06,.072,.009,.033)
- box(receiver,rubber,0,-.095,.1,.055,.137,.065,.01).rotation.x=-.26
- box(receiver,iron,0,-.054,-.051,.081,.038,.107)
- box(mag,black,0,-.131,-.051,.06,.158,.081,.008)
- for(let i=0;i<3;i++)box(mag,iron,-.03,-.137,-.079+i*.027,.006,.109,.009)
- box(mag,iron,0,-.202,-.05,.07,.016,.091)
- box(mag,olive,0,-.178,-.05,.064,.022,.084)
- // Individually curved fingers, knuckle guards and wrist straps
- function glove(g,side){
-  box(g,leather,0,0,0,.085,.085,.125,.031)
-  box(g,rubber,side*.032,0,.012,.037,.074,.089,.017)
-  for(let j=0;j<4;j++){
-   const z=-.048+j*.026,len=[.071,.077,.075,.061][j]
-   const joint=group(g,side*.029,-.016,z)
-   joint.rotation.z=side*(.08+j*.045)
-   box(joint,leather,0,.019,0,.032,.064,.026,.012)
-   box(joint,black,side*.012,.028,0,.014,.032,.021,.007)
-   box(joint,leather,-side*.025,-.01,0,len,.028,.024,.011)
-   box(joint,rubber,-side*.054,.001,0,.021,.034,.023,.009).rotation.z=side*.35
-  }
-  const thumb=group(g,-side*.021,.036,.012)
-  thumb.rotation.y=side*.54;thumb.rotation.x=-.22
-  box(thumb,leather,0,0,0,.038,.036,.095,.016)
-  box(thumb,rubber,0,.011,-.036,.032,.024,.034,.011)
-  tube(g,black,0,0,.066,.05,.045,.034)
- }
- glove(left,-1);glove(right,1)
- function arm(){
+ const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'})
+ renderer.setClearColor(0,0)
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(54,1,.01,5)
+ const m=palette(),root=group(scene),plate=steelPlate(scene,m,cam)
+ const {mag,bolt,muzzle,port,lens}=carbine(root,m)
+ const left=hand(root,m,-1),right=hand(root,m,1)
+ const followL=sleeve(scene,m,true),followR=sleeve(scene,m,false)
+ const sky=new T.HemisphereLight(0xe9f6ff,0x846443,1.16)
+ const sun=new T.DirectionalLight(0xffe2b9,3.4),edge=new T.DirectionalLight(0xffedce,2.5)
+ sun.position.set(-1.5,2,.38);edge.position.set(.6,1,-1.5)
+ const burst=new T.PointLight(0xff9933,0,1.1)
+ burst.position.set(-.042,.046,-.53);root.add(burst)
+ scene.add(sun,edge,sky)
+ scene.environment=environment();scene.environmentIntensity=1.05
+ const shells=Array.from({length:5},()=>{
   const g=group(scene)
-  tube(g,cloth,0,0,.235,.083,.051,.37)
-  tube(g,black,0,0,.078,.058,.056,.036)
-  tube(g,olive,0,0,.112,.065,.062,.043)
-  for(let i=0;i<6;i++)tube(g,i%2?cloth:olive,0,0,.144+i*.034,.067+i*.003,.061+i*.003,.025).rotation.y=Math.sin(i)*.04
-  box(g,black,0,.059,.105,.07,.018,.056,.008)
-  box(g,iron,0,.07,.105,.051,.006,.038)
-  return g
+  cyl(g,m.brass,0,0,0,.006,.035,'z',14,.0055)
+  cyl(g,m.brass,0,0,.019,.0064,.002)
+  cyl(g,m.black,0,0,-.018,.0046,.001)
+  cyl(g,m.copper,0,0,.0203,.0028,.001)
+  batch(g);g.visible=false
+  return {g,born:-Infinity,pos:V(),vel:V()}
+ })
+ const at=V()
+ function project(node,w,h){
+  node.getWorldPosition(at).project(cam)
+  return {x:(at.x+1)*w*.5,y:(1-at.y)*h*.5}
  }
- const l=arm(),r=arm(),v=new Vec()
- const main=new Sun(0xfff1dc,3.6),rim=new Sun(0xc7daff,3)
- main.position.set(-1,2,1);rim.position.set(1,1,-1)
- const light=new Flash(0xff9130,0,1);light.position.set(0,.024,-.46);root.add(light)
- scene.add(main,rim,new Sky(0xe6f2ff,0xb09983,1.7))
- function follow(g,h,s){h.getWorldPosition(v);g.position.copy(v);g.lookAt(s*.42,-.48,-.04)}
- function blend(x,a,b){const f=Math.min(1,Math.max(0,(x-a)/(b-a)));return f*f*(3-2*f)}
- let size=''
- return(w,h,t,kick,p,sway)=>{
-  if(size!==w+'x'+h){
-   size=w+'x'+h;cam.aspect=w/h;cam.updateProjectionMatrix()
-   renderer.setPixelRatio(Math.min(devicePixelRatio,1.55));renderer.setSize(w,h,false)
+ let width=0,height=0,round=0,stamp=0,previous=0,quality=1,slow=0,fast=0
+ function clear(){
+  stamp=previous=slow=fast=0
+  for(const s of shells){s.born=-Infinity;s.g.visible=false}
+ }
+ function draw(w,h,t,shot,p,sway,ads,light={power:1,warm:0,side:0},pitch=0,target=null){
+  // Adjust only the 3D pass. The camera and the pose input keep their resolution.
+  const elapsed=t-previous
+  if(previous&&elapsed>0){
+   fast=elapsed<21?fast+1:0
+   slow=elapsed>40?slow+1:0
+   if((slow>=4&&quality>.5)||(fast>=90&&quality<1)){
+    quality=Math.max(.5,Math.min(1,quality+(slow>=4 ? -.25 : .125)))
+    width=slow=fast=0
+   }
   }
-  const tilt=blend(p,0,.22)-blend(p,.76,1)
-  const reach=blend(p,.04,.23)-blend(p,.74,.97)
-  const swap=blend(p,.24,.44)-blend(p,.49,.69)
-  const rack=blend(p,.7,.78)-blend(p,.79,.85)
-  root.position.set(.169+Math.sin(t*2)*.002+.021*sway-.06*tilt,-.213+Math.sin(t*2.3)*.003+.014*kick+.102*tilt,-.622+.032*kick-.04*tilt)
-  root.rotation.set(.12+kick*.081+.17*tilt,.24-.5*tilt,-.028+tilt*(-1.06)+sway*.048)
-  left.position.set(-.048-.014*reach-.072*swap,-.054-.095*reach-.245*swap+.155*rack,-.196+.148*reach+.045*swap+.086*rack)
-  left.rotation.set(-.1+swap*.35,-.22+.1*reach,.18+.43*reach)
-  mag.position.set(-.067*swap,-.25*swap,.052*swap);mag.rotation.z=-.12*swap
-  bolt.position.z=.035*kick+.07*rack;light.intensity=kick*1.35
-  follow(l,left,-1);follow(r,right,1);renderer.render(scene,cam)
+  previous=t
+  if(width!==w||height!==h){
+   width=w;height=h;cam.aspect=w/h;cam.updateProjectionMatrix()
+   renderer.setPixelRatio(quality*Math.min(devicePixelRatio,1.7,Math.sqrt(1600000/(w*h))))
+   renderer.setSize(w,h,false)
+  }
+  const dt=shot?Math.max(0,t-shot):Infinity
+  const impulse=dt<310?(1-Math.exp(-dt/7))*Math.exp(-dt/74)*Math.cos((dt-32)*.017):0
+  const kick=impulse*(1-.63*ads)
+  const tilt=ramp(p,0,.23)-ramp(p,.79,1)
+  const reach=ramp(p,.018,.17)-ramp(p,.79,.979)
+  const pull=ramp(p,.198,.39)-ramp(p,.445,.62)
+  const release=ramp(p,.69,.767)-ramp(p,.786,.859)
+  const cycle=ramp(dt,0,26)-ramp(dt,26,79)
+  const lift=Math.sin(t*.0022)*.0027*(1-ads)
+  root.position.set(mix(.161,0,ads)+.013*sway*(1-ads)-.013*tilt,
+   mix(-.197,-.133,ads)+lift+.014*kick+.006*pitch*(1-ads)+.122*tilt+.01*release,
+   mix(-.525,-.466,ads)+.044*kick-.082*tilt)
+  root.rotation.set((.192+.014*pitch)*(1-ads)+.092*kick+.085*tilt,.334*(1-ads)+.64*tilt+.011*kick,
+   -.04*(1-ads)-1.09*tilt+sway*.048*(1-ads)-.026*kick,'YXZ')
+  // Bring the support hand around the well, withdraw and replace the magazine,
+  // then lift the thumb to release the action and return to the front grip.
+  const out= -.55*pull, offset= .028*pull
+  const swing=(p<.42 ? -.045 : .045)*Math.sin(pull*PI)
+  mag.position.set(offset,out,-.12*pull+swing)
+  mag.rotation.set(-.22*pull,.2*pull,-.28*pull)
+  const grip=left.pivot
+  grip.position.set(-.002-.009*reach-.061*Math.sin(PI*reach)+offset-.009*release,
+   .008-.137*reach+out+.105*release,
+   -.235+.184*reach-.12*pull+swing+.075*release)
+  grip.rotation.set(1.58*reach-.22*pull,-.19*pull+.03,.09-.3*pull-.22*release)
+  right.pivot.position.set(.001,-.094,.083)
+  right.pivot.rotation.set(1.28,.1,0)
+  bolt.position.z=.053*cycle+.063*release
+  followL(left.wrist);followR(right.wrist)
+  const {power,warm,side}=light
+  sun.position.x=-.9+2.55*side
+  sun.color.setRGB(1+warm,.89,.781-warm)
+  sun.intensity=3.45*power;sky.intensity=1.25*power
+  edge.intensity=2.25*power
+  scene.environmentIntensity=power
+  burst.intensity=dt<65?1.08*Math.exp(-dt/21):0
+  if(shot>0&&shot!==stamp&&dt<210){
+   stamp=shot
+   const shell=shells[round++%shells.length]
+   port.getWorldPosition(shell.pos)
+   shell.born=shot+18
+   shell.vel.set(1.14+Math.random()*.63,1.68+Math.random()*.48,.24+Math.random()*.3)
+  }
+  for(const {g,born,pos,vel} of shells){
+   const u=(t-born)/1000
+   g.visible=u>=0&&u<.52
+   if(!g.visible)continue
+   g.position.copy(pos).addScaledVector(vel,u)
+   g.position.y-=5.65*u*u
+   g.rotation.set(u*28,.9+u*39,u*18)
+  }
+  plate(target,t)
+  renderer.render(scene,cam)
+  return {muzzle:project(muzzle,w,h),lens:project(lens,w,h),kick}
  }
+ draw.clear=clear
+ return draw
 }

@@ -281,7 +281,7 @@ function lobby(){
  }
  $('configure').onclick=()=>{
   editing=true
-  popup('Match rules',settings(room)+'<p>Choose 1–30 minutes. One life ends when only one player or team remains.</p><button id=saveRules class=hot>Save rules</button>',lobby)
+  popup('Match rules',settings(room)+'<p>One life ends when only one player or team remains.'+(room.temporary?' This room uses temporary storage. Longer matches may disconnect.':'')+'</p><button id=saveRules class=hot>Save rules</button>',lobby)
   $('saveRules').onclick=()=>{
    const next=readSettings()
    if(next&&send('settings',null,null,next))lobby()
@@ -294,7 +294,7 @@ function lobby(){
 function updateLobby(){
  if(editing||!$('members'))return
  const mine=host(room)
- const key=JSON.stringify([room.players.map(a=>[a.id,a.name,a.ready,a.team]),cameraReady,room.mode,room.teams,room.minutes,online])
+ const key=JSON.stringify([room.temporary,room.players.map(a=>[a.id,a.name,a.ready,a.team]),cameraReady,room.mode,room.teams,room.minutes,online])
  if(lobbyKey===key)return
  lobbyKey=key
  $('roomSummary').textContent=modeTitle(room)+'  /  '+room.minutes+' MIN  /  '+room.players.length+' OF 6'
@@ -315,7 +315,7 @@ function updateLobby(){
    $('wait').textContent='Select someone on the other team to swap with '+selected.name+'. Tap again to cancel.'
   }else send('team',selected.id)
  }
- $('rule').textContent=cameraReady?'Stay together in a clear, private space. Keep phones below chin level.':consent
+ $('rule').textContent=cameraReady?(mine&&room.temporary&&room.minutes>=5?'Temporary room. Long matches may disconnect. Change the timer in Rules.':'Stay together in a clear, private space. Keep phones below chin level.'):consent
  $('ready').hidden=cameraReady
  $('configure').hidden=!mine
  $('link').hidden=!mine||!cameraReady
@@ -617,7 +617,7 @@ function begin(){
  $('notice').textContent='';labels.score=undefined;display('score',preview?'CAMERA CHECK':'')
 }
 function board(r){
- return '<div class=board>'+[...r.players].sort(ranking(r)).map((p,i)=>
+ return '<div class=board>'+[...(r.final||r.players)].sort(ranking(r)).map((p,i)=>
   '<div class="entry '+(p.id===me.id?'self ':'')+(r.teams?'side'+p.team:'')+'"><b>'+(i+1)+'</b><strong>'+p.name+(p.id===me.id?' · YOU':'')+'</strong><small>'+(r.teams?teamNames[p.team]:profile(p.weapon).name)+'</small><div>'+p.score+' KO</div><div>'+p.deaths+' D</div><em>'+(p.hp?p.hp+' HP':p.respawn?'DOWN':'OUT')+'</em></div>'
  ).join('')+'</div>'
 }
@@ -625,7 +625,7 @@ function results(){
  endPairing();playing=held=paused=false;stopCamera()
  game.classList.add('waiting');game.hidden=true;$('home').hidden=false
  const win=winner(room)
- const name=room.teams?win:room.players.find(q=>q.id===win)?.name
+ const name=room.teams?win:(room.final||room.players).find(q=>q.id===win)?.name
  const won=room.teams?teamNames[me.team]===win:me.id===win
  const title=!win?'Draw':won?'Victory':name+' wins'
  popup(title,board(room)+'<div class=actions>'+(host(room)?'<button id=again class=hot>Reopen lobby</button>':'<small>Waiting for host</small>')+'<button id=quit>Leave</button></div>')

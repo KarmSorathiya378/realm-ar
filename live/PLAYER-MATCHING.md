@@ -33,6 +33,8 @@ The current tests exercise room capacity, host-only settings, a synchronized tim
 
 Browser checks use Chromium and simulated camera input. Scenes use stock portraits, colored patches, cover and a directed movement in the input feed. No camera images are published. One camera client linked two simulated opponents, registered separate eliminations and reopened the lobby. A separate run verified the player’s own elimination and standings. Checks at 640, 740 and 844 pixels wide covered the six-player lobby. Automated results do not measure real-world accuracy. Three camera tabs on the same test machine overloaded it and one renderer crashed. The individual camera and multiplayer server checks have different resource requirements.
 
+On 17 December, six scripted WebSocket clients joined the public Vercel deployment. In one-life mode the host changed seven minutes to four. All six landed a hit, then one player was eliminated with five still active. A second six-client test ran a full one-minute team round. The server recorded a knockout, restored the player with protection, ended the match 1–0 and reset all six seats. These clients sent scripted link acknowledgements and hit events. The live service reported in-memory storage. A long match crossing a server restart remains unverified.
+
 ## Remaining issues players may notice
 
 - **Linking takes time.** Each person gets one turn. If one camera misses a turn, keep the phone level and repeat the head tilt. The host can go back to the lobby. A bystander imitating the challenge, animated replay or moving photo can still fool it. Ask everyone in view for consent.

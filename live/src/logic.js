@@ -8,7 +8,7 @@ function spawn(p){
 export function setup(players){
  return {mode:'duel',minutes:3,teams:false,points:[0,0],roster:0,linking:false,focus:null,tilt:0,
   players:players.map((key,i)=>spawn({id:seats[i],key,name:seats[i],team:i%2,seen:0,ready:false,links:[],paired:false})),
-  start:0,end:0,done:false,expiry:0,kill:null}
+  start:0,end:0,done:false,expiry:0,kill:null,final:null}
 }
 const no=error=>({ok:false,error}),yes={ok:true}
 const validConfig=a=>validTime(a.minutes)&&['duel','royale'].includes(a.mode)&&typeof a.teams==='boolean'
@@ -104,7 +104,7 @@ export function applyAction(state,id,a){
   if(!r.start)clearLinks(r)
  }
  if(a.op==='reset'){
-  clearLinks(r);r.done=false;r.start=r.end=0;r.kill=null;r.points=[0,0]
+  clearLinks(r);r.done=false;r.start=r.end=0;r.kill=null;r.final=null;r.points=[0,0]
   r.players=r.players.map(q=>spawn({...q,ready:false}));r.expiry=t+3600000
  }
  if(a.op==='start'){
@@ -136,6 +136,8 @@ export function applyAction(state,id,a){
   }
   const remaining=r.players.filter(q=>q.hp||r.mode!=='royale')
   r.done=t>=r.end||(r.teams?new Set(remaining.map(q=>q.team)).size<2:remaining.length<2)
+  // Keep the same results on every phone even if the winner leaves first.
+  if(r.done)r.final=r.players.map(({id,name,team,hp,weapon,score,deaths,respawn})=>({id,name,team,hp,weapon,score,deaths,respawn}))
  }
  return r
 }

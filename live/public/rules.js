@@ -18,6 +18,7 @@ export function teamStats(r){
  })
 }
 export function winner(r){
+ if(r.final)r={...r,players:r.final}
  if(!r.teams){
   const [a,b]=[...r.players].sort(ranking(r))
   return a&&(!b||ranking(r)(a,b)!==0)?a.id:null

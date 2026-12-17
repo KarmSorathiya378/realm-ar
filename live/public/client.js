@@ -125,7 +125,8 @@ function leave(){
  room=null;preview=false;clock=0;seq=0
  if(location.search)history.replaceState({},'',location.pathname)
 }
-$('help').onclick=()=>popup('How to play','<p>Your surroundings are the arena. Play in landscape in a clear space. Choose Plates for a solo drill or Friend for one-phone practice with a consenting friend. Turn your phone to aim. Drag and Center work in Plates.</p><p>For a live duel, play with one consenting friend in a clear space. Both phones need camera access. Share the invite link or room code and tap Enable camera.</p><p>Center your friend’s shirt and tap Confirm. Use distinct colors and keep others out of the play area. Aim at the matching fabric inside green corners. Identical tops or poor light can cause mistakes.</p><p>Hold either Fire button to tag. Tap the weapon strip to switch Auto or Single. Tap the sight to toggle it or hold to aim. Use the circular arrow to reload and the shield for cover. Camera processing stays on this phone.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
+const consent='Play privately with everyone’s consent. This phone compares faces in view to your friend. No images or face data are sent. The face reference clears after each round.'
+$('help').onclick=()=>popup('How to play','<p>Turn your phone sideways. Choose Plates for moving targets, Friend for one-phone practice, or create a room and share the code with your friend.</p><p>'+consent+' For Friend or a duel, face each other with phones below your chin. Hold still until linked. The host starts the duel.</p><p>Green corners follow your friend. Keep their face visible. Aim at a visible part and hold Fire. The weapon strip switches Auto and Single. The sight toggles zoom, the circular arrow reloads and the shield gives brief protection in duels.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
 let socket=null,session='',retryTimer=0,attempts=0,activeCode=''
 function drop(){
  clearTimeout(retryTimer)
@@ -138,7 +139,7 @@ function drop(){
 function send(op,target,age){
  if(socket?.readyState===1){
   const id=++seq
-  socket.send(JSON.stringify({op,target,seq:id,age,roster:room?.roster,round:room?.start}))
+  socket.send(JSON.stringify({op,target,seq:id,age,matching:op==='ready'?'local-face-v1':undefined,roster:room?.roster,round:room?.start}))
   return id
  }
  else message('RECONNECTING')
@@ -226,7 +227,7 @@ function receive(r){
 }
 
 function form(op,code=''){
- popup(op==='create'?'Create room':'Join room','<label>Call sign<input maxlength=12 id=name placeholder="Optional"></label>'+(op==='create'?'<label>Match type<select id=mode><option value=duel>Live duel · respawns</option><option value=royale>Last standing · one life</option></select></label>':'<label>Room code<input id=code maxlength=6 autocapitalize=characters placeholder="6 characters"></label>')+loadout()+'<p>Two phones · Same space · 90 seconds</p><button class=hot id=go>Continue →</button>')
+ popup(op==='create'?'Create room':'Join room','<div class="roomFields"><label>Call sign<input maxlength=12 id=name placeholder="Optional"></label>'+(op==='create'?'<label>Match type<select id=mode><option value=duel>Live duel · respawns</option><option value=royale>Last standing · one life</option></select></label>':'<label>Room code<input id=code maxlength=6 autocapitalize=characters placeholder="6 characters"></label>')+'</div>'+loadout()+'<p>Two phones · Same space · 90 seconds</p><button class=hot id=go>Continue →</button>')
  setupLoadout()
  $('name').value=nickname
  if($('code'))$('code').value=code
@@ -246,7 +247,7 @@ $('create').onclick=()=>form('create');$('join').onclick=()=>form('join')
 let lobbyKey=''
 function lobby(){
  lobbyKey='';panel.dataset.view='lobby'
- popup(room.code,'<div id=members></div><p id=rule></p><button id=share>Copy invite link</button><button id=ready class=hot>Enable camera</button><p id=wait></p>')
+ popup(room.code,'<div id=members></div><p id=rule></p><button id=share>Copy invite link</button><button id=ready class=hot>Agree &amp; enable face matching</button><p id=wait></p>')
  $('share').onclick=async()=>{
   const url=location.origin+'/?join='+room.code
   try{await navigator.clipboard.writeText(url);$('share').textContent='Link copied'}
@@ -265,7 +266,7 @@ function updateLobby(){
  if(lobbyKey===key)return
  lobbyKey=key
  $('members').innerHTML=room.players.map((a,i)=>'<div class=split>'+a.name+(a.id===me.id?' (you)':'')+' · '+profile(a.weapon).name+'<span>'+(a.ready?'READY · ':'')+(i?'':'HOST · ')+a.id+'</span></div>').join('')
- $('rule').textContent='Both players will confirm each other’s shirt. Wear distinct colors and keep others out of view. Camera data stays on this phone.'
+ $('rule').textContent=cameraReady?'Face your friend with your phone below your chin.':consent
  $('ready').hidden=cameraReady
  $('wait').textContent=room.players.length<2?'Waiting for a friend… Keep this tab open.':cameraReady?'Waiting for their camera…':'Enable both cameras to pair.'
 }
@@ -276,8 +277,8 @@ function practiceMenu(){
  function select(friend){
   $('platesMode').setAttribute('aria-pressed',String(!friend))
   $('friendMode').setAttribute('aria-pressed',String(friend))
-  $('practiceHint').textContent=friend?'One phone · 60 seconds. Confirm your friend’s shirt before play. Pick a distinct color. Keep others out of view.':'60 seconds · Moving plates only. Turn or drag to aim.'
-  $('backyard').textContent=friend?'Start friend practice':'Start camera practice'
+  $('practiceHint').textContent=friend?'60 seconds · '+consent:'60 seconds · Moving plates only. Turn or drag to aim.'
+  $('backyard').textContent=friend?'Agree & start face matching':'Start camera practice'
  }
  $('platesMode').onclick=()=>select(false)
  $('friendMode').onclick=()=>select(true)
@@ -311,8 +312,8 @@ async function startRange(){
    if(epoch!==ticket)return
    if(friend){
     loading=true
-    $('backyard').textContent='Loading tracking…'
-    tracker=createTracker()
+    $('backyard').textContent='Loading face model…'
+    tracker=createTracker(true)
     await tracker.loaded
     if(epoch!==ticket)return
    }
@@ -405,7 +406,7 @@ function renderRange(t){
 const openCamera=()=>navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}},audio:false})
 $('practice').onclick=()=>{
  preview=true
- popup('Camera check','<p>Point the camera at one consenting friend. Green corners follow the player. PARTIAL VIEW means only part of them is detected. No room or printed marker needed.</p><button id=live class=hot>Enable camera</button>')
+ popup('Camera check','<p>Check your rear camera and body detection. This preview has no face matching or scoring. Choose Solo practice → Friend to test automatic matching.</p><button id=live class=hot>Enable camera</button>')
  $('live').onclick=enable
 }
 async function enable(){
@@ -421,9 +422,9 @@ async function enable(){
   if(token!==epoch){device.getTracks().forEach(t=>t.stop());return}
   stream=device;cam.hidden=false;cam.srcObject=device
   step='model'
-  if($('ready'))$('ready').textContent='Loading tracking…'
+  if($('ready'))$('ready').textContent='Loading face model…'
   if($('live'))$('live').textContent='Loading tracking…'
-  tracker=createTracker()
+  tracker=createTracker(!preview)
   await tracker.loaded
   if(token!==epoch)return
   // On iOS an offscreen video can be suspended. Keep the preview visible behind the lobby.
@@ -435,11 +436,11 @@ async function enable(){
  }catch(e){
   if(token!==epoch)return
   stopCamera();game.hidden=true
-  popup(step==='model'?'Tracking paused':'Camera paused','<p>'+(step==='model'?'The local pose model could not start. Check your connection and retry.':'Allow camera access and open the link in Chrome or Safari.')+'</p><button id=retry class=hot>Retry</button>')
+  popup(step==='model'?'Tracking paused':'Camera paused','<p>'+(step==='model'?'The camera model could not start. Check your connection and retry.':'Allow camera access and open the link in Chrome or Safari.')+'</p><button id=retry class=hot>Retry</button>')
   $('retry').onclick=enable
  }
 }
-// Registration runs outside the clock, including on a friend-practice restart.
+// Only start automatic acquisition once both phones have opted in.
 function startPairing(kind){
  clearInterval(posePulse);clearEffects()
  playing=paused=false;targets=[];drill=null
@@ -448,7 +449,7 @@ function startPairing(kind){
  tracker.enroll()
  panel.close();panel.replaceChildren();$('home').hidden=true;game.hidden=false
  game.classList.remove('waiting','training');game.classList.add('pairMode')
- $('pairName').textContent='PAIR  /  '+name
+ $('pairName').textContent=kind==='duel'?'LINK  /  '+name:'FRIEND PRACTICE'
  $('pairing').hidden=false
  resize();pairFrame()
 }
@@ -461,23 +462,9 @@ $('rescan').onclick=()=>{
  if(pairing?.kind!=='duel'||!online)return
  if(send('unpair',room.players.find(q=>q.id!==me.id).id))pairing.rescanning=performance.now()
 }
-$('confirmPair').onclick=()=>{
- if(!pairing)return
- if(!hasCamera()||pairing.failed){
-  cam.play().catch(()=>{});tracker.retry()
-  return
- }
- if(!tracker.lock(cam,w,h)){
-  pairing.missed=performance.now()+1600
-  return
- }
- if(pairing.kind==='friend'){
-  drill=range(Date.now()+2500,Math.random,gun.id,true)
-  begin()
- }else{
-  pairing.pending=performance.now()
-  send('pair',room.players.find(q=>q.id!==me.id).id)
- }
+$('retryPair').onclick=()=>{
+ if(stream)cam.play().catch(()=>{})
+ tracker?.retry()
 }
 function pairFrame(){
  const duo=pairing.kind==='duel'
@@ -485,42 +472,43 @@ function pairFrame(){
  const host=duo&&me===room.players[0]
  const ack=duo&&me.paired
  const time=performance.now()
- // Keep the reference until the server accepts a rescan. The host could
- // start the match while the other phone's request is in flight.
  if(pairing.rescanning&&!ack){
   tracker.enroll();pairing.rescanning=0;pairing.pending=0
  }
  if(time-pairing.rescanning>3000)pairing.rescanning=0
- const good=ack&&other?.paired&&tracker.paired&&!pairing.rescanning
- if(duo&&tracker.paired&&!ack&&online&&time-pairing.pending>2400){
+ const locked=tracker.paired
+ const retryCamera=!hasCamera()||document.hidden
+ if(locked&&!duo&&!retryCamera&&w>=h){
+  drill=range(Date.now()+2500,Math.random,gun.id,true)
+  begin()
+  return
+ }
+ if(duo&&locked&&!ack&&online&&!retryCamera&&(!pairing.pending||time-pairing.pending>2400)){
   pairing.pending=time
   send('pair',other.id)
  }
- const a=tracker.sample(cam,w,h)
- const locked=tracker.paired
- const found=!locked&&w>=h&&!!a.reference&&canTag(a,time)
+ const good=ack&&other?.paired&&locked&&!pairing.rescanning
+ const a=retryCamera?{status:'paused'}:locked||h>w?{}:tracker.sample(cam,w,h)
  const retry=a.status==='failed'||a.status==='paused'
- pairing.failed=retry
- $('pairing').classList.toggle('acquired',locked||found)
+ $('pairing').classList.toggle('acquired',locked)
  $('pairing').classList.toggle('locked',locked)
- $('confirmPair').hidden=locked&&!retry
- $('confirmPair').disabled=(!found&&!retry)||!online
- display('confirmPair',retry?'Retry':'Confirm')
+ $('linkMeter').style.setProperty('--done',locked?1:a.progress||0)
+ $('retryPair').hidden=!retry
  $('rescan').hidden=!locked||retry||!ack
  $('rescan').disabled=!online||!!pairing.rescanning
  $('start').hidden=!host||!good||retry
  $('start').disabled=!online
- display('pairStatus',locked?'PAIRED':found?'READY':'SCANNING')
- let prompt='Center the dot on their shirt'
- let note='Show one friend from shoulders to waist. Use a distinct color.'
- if(a.status==='multiple')prompt='Keep one player in view'
- if(a.status==='single'&&!found)note='Keep the dot on plain fabric. Move closer or find better light.'
- if(found){prompt=duo?'Is this '+pairing.name+'?':'Is this your friend?';note='Confirm the shirt under the dot. Colors stay on this phone.'}
- if(pairing.missed>time){prompt='Hold steady and tap again';note='Choose a plain patch of their shirt, away from hands or logos.'}
- if(a.status==='slow')prompt='Adjusting camera speed…'
+ display('pairStatus',locked?'LINKED':a.progress?'HOLD STILL':'SEARCHING')
+ let prompt=duo?'Face '+pairing.name:'Face your friend'
+ let note='The first face in the guide links automatically. Keep phones below your chin.'
+ if(a.status==='multiple')prompt='Only one person in view, please'
+ if(a.status==='center')prompt='Center their face'
+ if(a.status==='closer')prompt='Move closer in good light'
+ if(a.status==='confirm')prompt='Hold still…'
+ if(a.status==='slow'||a.status==='restarting')prompt='Adjusting camera speed…'
  if(locked){
-  prompt=good?'Both players paired':ack?'Waiting for '+pairing.name:'Confirming…'
-  note=good&&!host?'Waiting for the host to start.':'Aim at matching fabric inside the green corners.'
+  prompt=good?'Players linked':ack?'Waiting for '+pairing.name:'Linking…'
+  note=good&&!host?'Waiting for the host to start.':'Keep your face visible during play.'
  }
  if(retry){prompt='Tracking paused';note='Tap Retry to resume the camera.'}
  if(pairing.rescanning)prompt='Resetting…'
@@ -720,16 +708,16 @@ function showTracking(status){
   trackingState=status
   trackingSince=performance.now()
  }
- const settling=status==='search'||status==='confirm'||status==='slow'
+ const settling=['search','confirm','slow','different'].includes(status)
  if(status==='single'||(settling&&performance.now()-trackingSince<300)){
   info.hidden=true
   return
  }
  const text={
   respawn:'Waiting for respawn',
-  search:preview?'Show one player in the camera':'Looking for player',
+  search:preview?'Show one player in the camera':'Looking for your friend’s face',
   confirm:'Finding player…',
-  different:'No shirt match',
+  different:'Waiting for your friend',
   multiple:preview?'Keep one person in view':'Unclear match · move apart',
   slow:'Adjusting tracking…',
   restarting:'Resuming tracking…',
@@ -773,7 +761,8 @@ function renderPlayers(t,ray){
  ctx.translate(tx,tagY)
  ctx.fillStyle='#101518da';ctx.fillRect(-58,-22,116,23)
  ctx.font='16px Barlow';ctx.textAlign='center';ctx.fillStyle='white'
- ctx.fillText(preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):drill?.friend?'FRIEND':p.name,0,-6,107)
+ const name=drill?.friend?'FRIEND':p?.name
+ ctx.fillText(preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):a.faceOnly?name+' · FACE ONLY':name,0,-6,107)
  ctx.fillStyle=color;ctx.fillRect(-58,1,116*(local?1:p.hp/100),3)
  ctx.restore()
  if(preview)return

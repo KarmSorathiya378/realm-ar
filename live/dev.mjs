@@ -6,7 +6,7 @@ const mime={'.wasm':'application/wasm','.wav':'audio/wav','.js':'text/javascript
 const server=createArena({serve:async(req,res)=>{
  const file=new URL(req.url,'http://localhost').pathname.slice(1)||'index.html'
  try{
-  if(!/^[a-zA-Z0-9.-]+$/.test(file)||file.includes('..'))throw Error()
+  if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(file)||file.includes('..'))throw Error()
   const data=await readFile(new URL('../dist/'+file,import.meta.url))
   res.writeHead(200,{'Content-Type':mime[extname(file)]||'application/octet-stream'}).end(data)
  }catch{res.writeHead(404).end()}

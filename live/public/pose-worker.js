@@ -2,7 +2,7 @@ import {network,detect} from './pose.mjs'
 
 import {FilesetResolver,ImageSegmenter} from '@mediapipe/tasks-vision'
 import {silhouette} from './visible.js'
-import {closeScale,closeHeight,matchShirt,readShirt,nearCenter} from './shirt.js'
+import {loadMatcher} from './match.js'
 
 // Load the optional segmentation pass in the background. The pose path
 // remains available on browsers without worker WebGL, or on slow networks.
@@ -57,37 +57,71 @@ function visible(pose,rgba,w,h){
  }catch{segmenter=null}
  return pose
 }
+// Isolate the body model's GPU initialization from the face worker.
+// A delayed mask may only serve the camera frame that requested it.
 function foreground(rgba,w,h){
  if(!segmenter)return null
+ const result=segmenter.segment(new ImageData(rgba,w,h))
  try{
-  const result=segmenter.segment(new ImageData(rgba,w,h))
-  try{
-   const mask=result.confidenceMasks[0]
-   if(mask.width===w&&mask.height===h)return mask.getAsFloat32Array().slice()
-  }finally{result.close()}
- }catch{segmenter=null}
+  const mask=result.confidenceMasks[0]
+  if(mask.width===w&&mask.height===h)return mask.getAsFloat32Array().slice()
+ }finally{result.close()}
  return null
 }
-
-function observe({rgba,w,h,color,detail,enrolling},predict){
- const pose=detect(predict(rgba,w,h))
- if(!color){
-  const body=visible(pose,rgba,w,h)
-  if(enrolling)body.swatch=readShirt(body,rgba,w,h)
-  return body
+async function startMask(){
+ await prepareMask()
+ if(!segmenter)throw Error('Segmentation unavailable')
+ // Pay the first kernel compilation cost before accepting any live frame.
+ foreground(new Uint8ClampedArray(256*144*4),256,144)
+ self.onmessage=({data:{pixels,w,h}})=>{
+  try{
+   const mask=foreground(pixels,w,h)
+   postMessage({mask},mask?[mask.buffer]:[])
+  }catch{postMessage({error:true})}
  }
- const pixels=foreground(rgba,w,h)
- const current=matchShirt(pose,rgba,w,h,color,pixels)
- if(current.status==='multiple'||!detail||!nearCenter(detail,w,h,color))return current
- if(current.matched&&(current.mask[(w*h)>>1]||Math.abs(current.x-.5)>.12))return current
- // Don't let a cropped view override a clear nonmatching torso.
- if(pose.status==='single'&&!pose.partial&&Math.abs(pose.x-.5)<pose.width&&pose.y<.56&&pose.bottom>.44&&
-    (!pixels||pixels[(w*h)>>1]>.4))return current
- const close=foreground(detail,w,h)
- const near=close?{status:'search'}:detect(predict(detail,w,h))
- const peek=matchShirt(near,detail,w,h,color,close,closeScale,closeHeight)
- if(current.matched&&peek.matched&&Math.abs(current.x-peek.x)>(current.width+peek.width)*.59)return {status:'multiple'}
- return peek.status==='multiple'||peek.matched?peek:current
+ postMessage({ready:true})
+}
+function bodyWorker(){
+ let child,active=false,attempt=0,timer,pending
+ function reset(){
+  active=false;clearTimeout(timer)
+  child?.terminate();child=null
+  pending?.(null);pending=null
+  if(attempt<3)setTimeout(start,1200*attempt)
+ }
+ function start(){
+  attempt++
+  try{child=new Worker('/pose-worker.js?mask=1')}catch{return reset()}
+  const current=child
+  timer=setTimeout(reset,30000)
+  child.onerror=child.onmessageerror=e=>{e.preventDefault?.();if(child===current)reset()}
+  child.onmessage=({data})=>{
+   if(child!==current)return
+   if(data.error)return reset()
+   clearTimeout(timer)
+   if(data.ready){active=true;return}
+   pending?.(data.mask);pending=null
+  }
+ }
+ if(typeof Worker==='function'&&typeof OffscreenCanvas!=='undefined')start()
+ return (pixels,w,h)=>{
+  if(!active||pending)return null
+  return new Promise(resolve=>{
+   pending=resolve
+   timer=setTimeout(reset,3500)
+   child.postMessage({pixels,w,h},[pixels.buffer])
+  })
+ }
+}
+async function startMatching(){
+ const match=await loadMatcher(),segment=bodyWorker()
+ self.onmessage=async({data})=>{
+  try{
+   const pose=await match(data,segment)
+   postMessage({seq:data.seq,pose,compact:data.compact},pose.mask?[pose.mask.buffer]:[])
+  }catch{postMessage({error:true})}
+ }
+ postMessage({ready:true})
 }
 
 async function load(name){
@@ -101,6 +135,8 @@ async function init(){
  // Keep the original small model for low-memory devices and interrupted
  // downloads. Neither network needs WebGL or a remote inference service.
  const recovery=new URL(self.location.href).searchParams.has('compact')
+ if(new URL(self.location.href).searchParams.has('mask'))return startMask()
+ if(new URL(self.location.href).searchParams.has('match'))return startMatching()
  if(recovery){predict=await load('posenet');compact=true}
  else{
   try{predict=await load('pose75')}
@@ -110,7 +146,8 @@ async function init(){
   const {seq}=data
   try{
    const start=performance.now()
-   const pose=observe(data,predict)
+   const {rgba,w,h}=data
+   const pose=visible(detect(predict(rgba,w,h)),rgba,w,h)
    const elapsed=performance.now()-start
    slow=elapsed>210?slow+1:0
    postMessage({seq,pose,compact},pose.mask?[pose.mask.buffer]:[])

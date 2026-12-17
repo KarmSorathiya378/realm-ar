@@ -8,53 +8,54 @@ Research and engineering plan, 17 December 2026
 | --- | --- | --- |
 | Match setup | The [Light Wars AR guide](https://lightwarsar.com/how-to-play/) describes a host, nearby discovery or a room code, camera and motion access, up to four in free-for-all and six in teams. Its [store listing](https://apps.apple.com/us/app/light-wars-ar-laser-tag-party/id6508168951) describes a private server room and an internet connection. | Network membership establishes who can take part. A server seat alone says nothing about who occupies a pixel. Keep the two-player limit until every extra seat can be distinguished. |
 | Sensing | The developer’s [privacy policy, sections 2.2–2.4](https://lightwarsar.com/privacy-policy/) describes local image processing, motion and compass input, active location use, optional depth and nearby signals, estimated person positions and distances, body landmarks and coarse clothing color counts for the chest and legs. | Body detection, association with a player and checking a hit are separate problems. A person detector alone solves only the first. |
-| Association | The same policy describes a short-lived local color summary, a similarity score sent to the server and optional research diagnostics. It gives no exact matching equations, model weights, device-specific fallbacks, or measured accuracy for bystanders and peeks. | Keep a temporary reference in memory on the observing phone. Use no persistent identity database or facial comparison. Send neither colors nor images. Never infer a guarantee of correct recognition from marketing. |
+| Association | The same policy describes a short-lived local color summary, a similarity score sent to the server and optional research diagnostics. It gives no exact matching equations, model weights, device-specific fallbacks, or measured accuracy for bystanders and peeks. | Light Wars AR explicitly excludes facial geometry. REALM uses its own opt-in on-device face comparison to support same-color outfits and head-only peeks. No face data is sent to a server. |
 | Feel | [Version history](https://apps.apple.com/ae/app/light-wars-ar-laser-tag-party/id6508168951) describes revisions to recoil, optics, hand placement, tracers, sound, hit fairness and thermal behavior. | Sample independently of weapon rendering. Use the same projected aim point for feedback and scoring. Keep weapon cadence while vision catches up. |
 | Location | [GPS.gov](https://www.gps.gov/gps-accuracy) reports a typical smartphone error radius around 4.9 metres under open sky, worse near obstructions. [Browser location accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) is reported in metres. A phone position cannot tell whether a sleeve is visible around a corner. | Skip the location prompt. Use the image for line of sight. A shared spatial map would need calibration and uncertainty bounds before it could even help. |
 | Occlusion | [MediaPipe’s landscape segmenter](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter) separates foreground people from background. It assigns no player IDs. [WebXR depth](https://developer.mozilla.org/en-US/docs/Web/API/XRCPUDepthInformation/getDepthInMeters) has limited availability. | Use the camera image and a local model. Treat the mask as an estimate, keep holes, and check the current image at shot time. |
 
 This is a study of public documentation. The developer has not disclosed the exact vision pipeline in the sources above. The following design is specific to REALM.
 
-## Fault in the earlier release
+## Why shirt matching failed
 
-When a friend went behind a wall and a spectator stepped into view, a valid single-person observation was sufficient to send the other seat’s ID. A second problem was that a strong torso skipped segmentation. A guessed torso could cover the wall while a small visible sleeve might fail the landmark thresholds. Enlarging the target or keeping the old coordinates would make both problems worse.
+A similar shirt could act like the linked player, particularly when only the bystander remained on screen. A visible face without the sampled shirt could never score. A phone coordinate would not resolve those pixels or show which side of an obstacle was visible.
 
-## Implementation order
+## Implementation
 
-1. **Pair before play.** Start each round with both cameras ready. Center the consenting friend’s top, wait for several stable observations and confirm the named player on each phone. Keep the countdown stopped during setup. Repeat the same step in one-phone Friend practice. Let Plates run independently.
-2. **Bind the round.** Require both confirmations against the current roster. Invalidate them on a replacement or rematch. Keep the clothing reference fixed for the round, including worker restarts. A new person entering alone must never automatically become the reference.
-3. **Test the current view.** Compare visible colors with the reference inside human regions. Partition separate people, suppress ambiguous matches and reject mismatches. Require actual nearby supporting pixels. Use a tighter crop of the original camera image at the reticle when the full view misses a small exposure. Map detections back into the same landscape coordinates. Keep background and gaps outside the hit mask.
-4. **Check each shot.** Require a fresh result and matching live pixels under the recoil-adjusted reticle. In multiplayer validate round, target, observation age, shield, health, sequence, ammunition and rate on the server. Allow unconfirmed shots to spend ammo with no damage. Never reuse a marker through cover.
-5. **Test before release.** Exercise replacement players, ambiguous matches, a passerby alone, occlusions on each side, stale observations, slow workers, reconnects, exit, rematches and ordinary ammo behavior. Check the built files on Vercel.
+1. Both players agree to local face matching. On each phone only one face should be in view during setup. The first stable, centered face becomes the reference for this round. The host can start when both clients report a link. Friend practice starts automatically. Anyone who linked the wrong person should rescan before starting or exit and restart practice.
+2. Each camera compares new faces to its fixed reference, including when someone reappears after cover. The room has two seats. The app cannot prove that the person in front of the camera owns the other seat.
+3. An inner face region can register without a torso. A second worker estimates visible body pixels on that same frame. Ambiguous matches and missing observations suppress damage. A wall is never filled in using the last known position. See [model details](MODEL.md) for thresholds and fallback behavior.
+4. The trigger stays responsive while searching. Live image checks at the face and the sight guard against changes during inference. The room server enforces membership, the current roster and round, health, shield, age, cadence and ammunition. Hits are client-reported.
+5. Clear the reference at round end, on rescan, on player replacement or on leaving. Never add the reference to room messages, browser storage or analytics.
 
 ## Browser test results
 
-In a local two-client Chromium duel we fed simulated rear cameras from MediaPipe test photos ([source A](https://storage.googleapis.com/mediapipe-assets/pose.jpg) and [source B](https://storage.googleapis.com/mediapipe-assets/male_full_height_hands.jpg)). Rectangles simulated cover on either side. For this run the 3D weapon layer was disabled to isolate vision and networking. The real pose worker and local WebSocket server ran. We inspected the outgoing fire packets and the second player's health.
+These are engineering checks on 17 December 2026. They used Chromium with real matching models, local game servers and simulated rear-camera streams. Two stock portraits were drawn over matching red clothing patches. For a peek, a solid block covered the body. The smaller view used a scaled portrait. Two copies of a single face tested ambiguity. No camera images are included in this repository. These are controlled checks, not an estimate of accuracy in the field.
 
-| Test view | Result in this run |
+| Check | Observed result |
 | --- | --- |
-| Player at the start and after reappearing | Both shots scored. |
-| Different person alone, changed shirt, empty scene | All three shots missed. |
-| Left, right and narrower partial exposure | Three hits. The narrow view used the center crop. |
-| Sight on the wall next to visible fabric | Miss. |
-| Smallest fabric strip | Missed the intended player. |
-| Two people with similar dark clothing | Unresolved. No damage. |
+| One-phone Friend practice | In an 11-shot sequence, six expected tags and five expected misses. Both the bystander alone and a centered bystander with the linked face to one side scored zero. Swapping their positions registered the linked player. |
+| Two browser clients in one shared room | Create, join, opt in, auto-link, rescan, host start, countdown and exit worked. The two-client test used the low-graphics path with camera inference enabled. |
+| Eight multiplayer shots | Four tags for the linked face, peek, torso and small face. Four misses for the same-color bystander, covered torso, blank wall and duplicate face. The target ended at 20 HP. The firing player had 22 rounds. |
+| UI at 640 × 320, 740 × 360 and 844 × 390 | The create and join dialogs originally overflowed by 27 pixels on the shortest view. With the fields side by side the measured overflow was zero. Home, Friend settings, room forms, lobby, linked screen and gameplay controls passed bounds and center-tap checks. |
+| Slow tracking | Early runs lost valid tags between frames. One slow model startup could also break body scoring. Added an extra live comparison for steady views and separated body inference from face matching. The eight-shot result above is from the rerun. |
+| 3D rendering under load | An initial run with software WebGL missed a torso shot while the body mask was late. Reducing idle weapon redraws let the next run score all six expected hits and reject all five misses. The tracker still had some face-only frames. |
+| Automated checks | The production build and all seven test scripts passed, including backgrounding, stale frames, worker recovery, wrong roster, rematch, shooting, reloading and reconnect. |
 
-The five successful hits took the other player's health from 100 to 0. The server also required a new confirmation after a rescan. This small fixture set was used during tuning and cannot measure general accuracy. The repeatable source tests use synthetic masks and colors. Keep the photos out of the game bundle.
+## Remaining issues players may notice
 
-A separate stress run with software WebGL rendering on the shooting client registered the left and right exposures, but missed the narrow and smallest exposures and an initial clear shot. No stand-in or wall shot was sent as a hit. These tests used synthetic camera feeds. They do not establish performance on a phone. The rendering fallback now also reuses idle weapon frames when graphics are overloaded.
+- **First link can be wrong.** A passerby alone in the guide during setup could be linked. Keep only your friend in view. A photograph, reflection or lookalike can also fool the model. There is no liveness or ownership check.
+- **A face must remain readable.** A phone covering the face, the back of a head, hair alone or a hand through a doorway may produce no tag. A very short peek can occur between frames. Poor light, movement, camera noise and distance reduce reliability.
+- **Body coverage varies.** A slow or unsupported segmentation worker leaves face-only scoring. The mask can miss limbs, join nearby people or spill onto an obstacle. There is no depth map. The HUD uses a face-only label when the body model is unavailable.
+- **First use takes time.** The face scripts, weights and selected WASM runtime total about 8.5 MB before compression. The optional body pass can load about 11 MB more. Low-memory phones may warm up, throttle or lose camera access.
+- **Room reliability depends on hosting.** Without Redis, players routed to different function instances may see a missing room. A fresh room can help. For deployment configuration see the [README](../README.md).
+- **Camera check and Friend do different things.** Camera check detects people in general. To check player-specific scoring with one phone, choose Solo practice → Friend.
 
 ## Field acceptance
 
-Use two consenting players in a private, clear area and an optional consenting test participant as a stand-in. Stop play if anyone else enters. Use distinct tops. For each phone, record correct tags, missed exposures and false tags separately.
+Repeat on two consenting players’ devices in a clear private area. Real Android and iOS hardware, physical movement, heat and network handover have not been verified in these browser checks.
 
-| Scenario | Expected outcome |
-| --- | --- |
-| Friend moves away and a differently dressed stand-in occupies the same spot | Firing still uses ammo. No rival label or damage. |
-| Friend and stand-in are visible separately | Only a uniquely matched region can score. Overlaps or competing matches may be rejected. |
-| Friend leans out from the left and right after full cover | Reacquire visible matching fabric. Aim on the adjacent wall and the shot should miss. |
-| Empty view, app switch, stalled inference | No saved hitbox. Reacquire after fresh frames. |
-| Same or very similar shirts, mixed lighting, mirrors | Treat as a limitation. Change tops or clear the area if confusion occurs. |
-| Room changes during setup or a rematch starts | Both players must confirm again. |
-
-Before claiming device-wide reliability, repeat with different Android and iOS cameras, light levels, viewing distances and backgrounds. Record time to reacquire and false tags per attempt. A visual match is probabilistic. This design cannot prove who is wearing a shirt, see through a wall, establish line of sight from GPS, or prevent a modified client from lying about a camera observation.
+1. Link in even indoor lighting, with just the intended player facing each camera. Repeat with the same color tops. Verify rescan, cancel, pause, exit and rematch.
+2. With consent from everyone in view, have a third person cross the frame and then stand alone while the linked player moves out of sight. Check the remote HP as well as the shooter’s feedback. Any bystander damage is a failure.
+3. Try left, right and above-cover peeks at several distances. Alternate between the exposed region, the wall and empty space. Record the delay to reacquire, missed clear views and any hits on cover.
+4. Repeat with the phone close to the face, in dim light and after a few rounds. Background and resume each browser. Check that a replaced player cannot inherit a link.
+5. Test the invite from separate mobile networks. Verify that allowed hits and misses change ammunition on both screens and that a full round, exit and rematch finish cleanly.

@@ -238,16 +238,26 @@ dialog h2{margin-top:0;overflow-wrap:anywhere}
 #pairing strong{font:clamp(22px,6.2vh,34px) Teko;letter-spacing:1.4px;text-transform:uppercase;padding-top:4px}
 #pairing header b{font:bold 12px monospace;color:var(--mark);background:#0b0d13da;padding:7px 12px;letter-spacing:1px}
 #cancelPair{border-radius:50%;font:28px Arial}
-#guide{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:28vh;height:33vh;
+#guide{position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);width:31vh;height:35vh;
  --bar:linear-gradient(var(--mark) 0 0);
  background:var(--bar) left top,var(--bar) right top,var(--bar) left bottom,var(--bar) right bottom,var(--bar) left top,var(--bar) right top,var(--bar) left bottom,var(--bar) right bottom;
  background-size:18% 3px,18% 3px,18% 3px,18% 3px,3px 16%,3px 16%,3px 16%,3px 16%;
  background-repeat:no-repeat;filter:drop-shadow(0 1px 3px #060a13);display:grid;place-items:center}
-#guide i{border:2px solid white;background:var(--mark);border-radius:50%;width:10px;height:10px;outline:1px solid #0009}
-.locked #guide{opacity:.35}
 .pairBar{position:absolute;left:50%;transform:translateX(-50%);bottom:max(env(safe-area-inset-bottom),4vh);display:flex;align-items:center;gap:10px;background:#0c111bf0;border:1px solid #ffffff48;border-left:3px solid var(--mark);width:min(680px,92vw);padding:10px 13px;box-shadow:0 6px 25px #06070b54}
 .pairBar div{flex:1}
 .pairBar b{display:block;font:clamp(21px,5.8vh,30px)/1.1 Teko;letter-spacing:.4px}
 .pairBar small{display:block;color:#d7dce2;font:clamp(13px,3.7vh,16px)/1.15 Barlow}
 .pairBar button{padding-inline:clamp(8px,2vw,25px);font-size:clamp(14px,4vh,19px)}
 @media(max-height:335px){.pairBar{bottom:2vh;padding:6px 9px}}
+#linkMeter{position:absolute;top:calc(100% + 10px);width:100%;height:4px;border-radius:3px;overflow:hidden;background:#131924a6}
+#linkMeter::before{content:"";display:block;background:#60f0bf;height:100%;transform:scaleX(var(--done,0));transform-origin:left;transition:transform .15s}
+#pairing.locked #guide{opacity:0}
+@media(orientation:landscape) and (max-height:500px){
+ .roomFields{display:grid;grid-template-columns:1fr 1.25fr;gap:8px}
+ .roomFields label{min-width:0;margin:0}
+ .roomFields input,.roomFields select{font-size:16px;min-width:0;padding-inline:10px}
+ dialog:has(#members),dialog:has(#practiceHint){width:min(94vw,620px)}
+ dialog #rule,dialog #practiceHint{line-height:1.22}
+ dialog #ready,dialog #backyard{font-size:16px}
+ #pairing header{gap:7px}
+}

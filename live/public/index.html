@@ -16,13 +16,13 @@
 </main>
 <section id=game hidden>
 <video id=cam autoplay muted playsinline></video>
-<section id=pairing hidden aria-label="Confirm player">
+<section id=pairing hidden aria-label="Automatic player matching">
  <header><button id=cancelPair aria-label="Leave setup">×</button><strong id=pairName></strong><b id=pairStatus></b></header>
- <div id=guide><i></i></div>
+ <div id=guide><div id=linkMeter></div></div>
  <div class=pairBar>
   <div><b id=direction></b><small id=pairNote></small></div>
   <button id=rescan hidden>Rescan</button>
-  <button id=confirmPair class=hot disabled>Confirm</button>
+  <button id=retryPair class=hot hidden>Retry</button>
   <button id=start class=hot hidden>Start match</button>
  </div>
 </section>

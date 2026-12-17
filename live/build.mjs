@@ -16,8 +16,24 @@ for(const [file,hash] of [
 }
 await rm(out,{recursive:true,force:true})
 await mkdir(out)
-for(const file of ['index.html','icon.svg','client.js','tracker.js','visible.js','shirt.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
+for(const file of ['index.html','icon.svg','client.js','tracker.js','visible.js','player.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
  await cp(new URL(file,dir),new URL(file,out))
+}
+// Self-host pinned inference assets. No external script or image service.
+const dep=name=>new URL('./',import.meta.resolve(name+'/package.json'))
+const api=dep('@vladmandic/face-api'),wasm=dep('@tensorflow/tfjs-backend-wasm')
+await cp(new URL('dist/face-api.js',api),new URL('face-api.js',out))
+await cp(new URL('LICENSE',api),new URL('LICENSE-face-api.txt',out))
+await cp(new URL('./LICENSE-posenet.txt',import.meta.url),new URL('LICENSE-apache.txt',out))
+for(const model of ['tiny_face_detector_model','face_landmark_68_tiny_model','face_recognition_model']){
+ for(const ext of ['.bin','-weights_manifest.json']){
+  const name=model+ext
+  await cp(new URL('model/'+name,api),new URL(name,out))
+ }
+}
+for(const kind of ['','-simd','-threaded-simd']){
+ const name='tfjs-backend-wasm'+kind+'.wasm'
+ await cp(new URL('dist/'+name,wasm),new URL(name,out))
 }
 // Classic worker supports the runtime's importScripts loader on mobile.
 for(const simd of ['','nosimd_'])for(const ext of ['js','wasm']){

@@ -1,5 +1,5 @@
 import {profile,reloadTime,eligible,advance} from '../public/weapons.js'
-import {maxAge} from '../public/shirt.js'
+import {maxAge} from '../public/player.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:2}
 const ids=['Nova','Echo']
 function spawn(p){
@@ -20,13 +20,14 @@ export function validateAction(r,id,a){
   return {ok:true}
  }
  if(!p)return no('Session expired')
- if(['join','ready','leave','tick'].includes(a.op))return {ok:true}
+ if(a.op==='ready')return a.matching==='local-face-v1'?{ok:true}:no('Refresh to use the current matching mode')
+ if(['join','leave','tick'].includes(a.op))return {ok:true}
  if(a.op==='pair'||a.op==='unpair'){
   return !r.start&&a.roster===r.roster&&r.players.length===2&&r.players.every(q=>q.ready)&&r.players.some(q=>q!==p&&q.id===a.target)
-   ?{ok:true}:no('Confirm the current player')
+   ?{ok:true}:no('Link the current player')
  }
  if(a.op==='start')return !r.start&&p===r.players[0]&&r.players.length===2&&r.players.every(q=>q.ready&&q.paired)
-  ?{ok:true}:no('Both players must confirm each other')
+  ?{ok:true}:no('Wait for both phones to link')
  if(a.op==='reset')return r.done&&p===r.players[0]?{ok:true}:no('Host only')
  if(!r.start||r.done||a.t<r.start||a.t>=r.end||!p.hp||!Number.isSafeInteger(a.seq)||a.seq<=p.seq)return no('Inactive')
 

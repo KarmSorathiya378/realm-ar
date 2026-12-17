@@ -9,7 +9,8 @@ for(const mode of ['duel','royale']){
  }
  play('a','create',1,{mode});play('b','join',2)
  play('c','join',3,{},false);play('a','start',4,{},false)
- play('a','ready',5);play('b','ready',6)
+ play('a','ready',4,{},false)
+ play('a','ready',5,{matching:'local-face-v1'});play('b','ready',6,{matching:'local-face-v1'})
  play('a','start',6,{},false)
  play('a','pair',6,{target:'Nova'},false)
  play('a','pair',6,{target:'Echo',roster:0},false)
@@ -21,7 +22,7 @@ for(const mode of ['duel','royale']){
  play('b','pair',7,{target:'Nova'})
  play('b','start',7,{},false);play('a','start',8)
  play('a','unpair',9,{target:'Echo'},false)
- for(const bad of [{age:-1},{age:null},{age:undefined},{age:276},{roster:0},{round:0},{target:'Nova'}]){
+ for(const bad of [{age:-1},{age:null},{age:undefined},{age:481},{roster:0},{round:0},{target:'Nova'}]){
   play('a','fire',3400,{target:'Echo',seq:1,...bad},false)
  }
  play('b','shield',3450,{seq:1})

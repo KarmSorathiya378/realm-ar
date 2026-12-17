@@ -1,5 +1,5 @@
 import {crop} from './scene.js'
-import {registration,closeScale,closeHeight,maxAge,checkPatch} from './shirt.js'
+import {acquire,freshAge,maxAge,stillVisible} from './player.js'
 import {onTorso} from './pose.mjs'
 
 export function canTag(observation,now){
@@ -40,18 +40,21 @@ export function filterPose(){
 
 // Use one inference at a time, with no queue of stale camera frames.
 // On worker failure, discard all observations and start a lighter worker.
-export function createTracker(){
+export function createTracker(matching=false){
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
  let status={status:'search'},running=false,started=0,seq=0,previousFrame=-1,version=0
  let process=filterPose(),job=0,ready=false,stopped=false,accept,reject
- let worker,timer,retries=0,slow=0,reduced=false
- let enroll=false,color=null,collect=registration()
- const patch=document.createElement('canvas')
- patch.width=patch.height=7
+ let worker,timer,retries=0,slow=0,stalls=0,reduced=false
+ let enroll=false,reference=null,collect=acquire()
+ const surface=()=>document.createElement('canvas')
+ let saved=surface(),queued=surface()
+ const patch=surface()
+ patch.width=patch.height=11
  const lens=patch.getContext('2d',{willReadFrequently:true})
  const loaded=new Promise((ok,no)=>{accept=ok;reject=no})
  function clear(){
-  version++;process=filterPose();collect=registration();previousFrame=-1
+  version++;process=filterPose();collect=acquire();previousFrame=-1
+  if(matching){saved.width=queued.width=canvas.width=patch.width=0;patch.width=11}
   if(ready)status={status:'search'}
  }
  function dispose(){
@@ -73,12 +76,12 @@ export function createTracker(){
  function start(){
   clear()
   status={status:retries?'restarting':'search'}
-  reduced=retries>=2||!!(retries&&color)
-  slow=0
+  reduced=retries>=2||!!(retries&&reference)
+  slow=stalls=0
   let active
-  try{active=worker=new Worker('/pose-worker.js'+(retries?'?compact=1':''))}
+  try{active=worker=new Worker('/pose-worker.js?'+(matching?'match=1&':'')+(retries?'compact=1':''))}
   catch{return fail()}
-  timer=setTimeout(fail,12000)
+  timer=setTimeout(fail,matching?26000:12000)
   active.onerror=active.onmessageerror=()=>{if(worker===active)fail()}
   active.onmessage=({data})=>{
    if(active!==worker)return
@@ -88,15 +91,30 @@ export function createTracker(){
    running=false
    if(job!==version)return
    const delay=performance.now()-started
-   slow=delay>(color||enroll?185:260)?slow+1:0
-   if(slow>=3&&(data.compact||color||enroll))reduced=true
-   if(slow>=6&&delay>(color||enroll?maxAge:650)&&retries===0)return fail()
-   const fresh=delay<=(color?maxAge:enroll?480:650)
-   const observation=fresh?data.pose:{status:'slow'}
-   if(enroll)observation.reference=collect(observation.swatch,started)
-   status=process(observation,started)
+   slow=delay>(matching?200:260)?slow+1:0
+   if(slow>=3&&(data.compact||matching))reduced=true
+   // One slow frame (for example during a resize or when loading WASM)
+   // must not disable body tracking for the remainder of the round.
+   stalls=delay>650?stalls+1:0
+   if(stalls>=4&&retries===0)return fail()
+   if(matching){
+    if(enroll){
+     const candidate=delay<=600?data.pose:{status:'slow'}
+     const state=collect(candidate.face,started)
+     if(state.reference){
+      reference=state.reference;enroll=false;clear()
+      status={status:'paired'}
+     }else status=candidate.face?state:{status:candidate.status,progress:0}
+     status.expires=started+680
+     return
+    }
+    // A confirmed comparison already has independent evidence from setup.
+    // Never reuse a prior mask when the next comparison fails.
+    status=reference&&delay<=maxAge?data.pose:{status:'slow'}
+    if(status.matched)[saved,queued]=[queued,saved]
+   }else status=process(delay>650?{status:'slow'}:data.pose,started)
    status.captured=started
-   status.expires=started+(color?maxAge:enroll?480:Math.min(730,Math.max(290,delay*2.2+80)))
+   status.expires=started+(matching?maxAge:Math.min(730,Math.max(290,delay*2.2+80)))
   }
  }
  function sample(video,w,h){
@@ -107,53 +125,56 @@ export function createTracker(){
    clear();return {status:'paused'}
   }
   if(running&&t-started>3500){fail();return status}
+  if(matching&&!reference&&!enroll)return {status:'search'}
   if(!running&&t-started>=76&&video.currentTime!==previousFrame){
-   const W=reduced?193:257,H=reduced?113:161
+   const W=matching?(reduced?448:576):(reduced?193:257)
+   const H=matching?Math.max(160,Math.round(W*h/w)):(reduced?113:161)
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
    try{
-    const [x,y,cw,ch]=crop(video,w,h)
-    ctx.drawImage(video,x,y,cw,ch,0,0,W,H)
+    ctx.drawImage(video,...crop(video,w,h),0,0,W,H)
     const rgba=ctx.getImageData(0,0,W,H).data
-    // Pull the second crop directly from the camera, before downscaling.
-    let detail
-    if(color){
-     ctx.drawImage(video,x+cw*(1-closeScale)*.5,y+ch*(1-closeHeight)*.5,cw*closeScale,ch*closeHeight,0,0,W,H)
-     detail=ctx.getImageData(0,0,W,H).data
+    if(reference){
+     if(queued.width!==W||queued.height!==H){queued.width=W;queued.height=H}
+     queued.getContext('2d',{willReadFrequently:true}).drawImage(canvas,0,0)
     }
     job=version;started=t;previousFrame=video.currentTime;running=true
-    worker.postMessage({rgba,w:W,h:H,seq:++seq,color,enrolling:enroll,detail},detail?[rgba.buffer,detail.buffer]:[rgba.buffer])
+    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact:reduced,reference},[rgba.buffer])
    }catch{fail()}
   }
   if(status.expires<t)status={status:'search'}
+  if(status.matched&&t-status.captured>freshAge&&(!status.checked||t-status.checked>=60)){
+   const f=status.head
+   status.checked=t
+   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,true))status={status:'search'}
+  }
   return status
  }
- function livePatch(video,w,h,x,y,ref){
+ function compare(video,w,h,x,y,dx,dy,face,strict){
   try{
-   const [left,top,cw,ch]=crop(video,w,h)
-   const side=Math.max(5,ch*.025)
-   lens.drawImage(video,left+x*cw-side/2,top+y*ch-side/2,side,side,0,0,7,7)
-   return checkPatch(lens.getImageData(0,0,7,7).data,ref)
+   const read=(src,l,t,cw,ch)=>{
+    lens.drawImage(src,l+(x-dx/2)*cw,t+(y-dy/2)*ch,cw*dx,ch*dy,0,0,11,11)
+    return lens.getImageData(0,0,11,11).data
+   }
+   return stillVisible(read(saved,0,0,saved.width,saved.height),read(video,...crop(video,w,h)),face,strict)
   }catch{return false}
- }
- function lock(video,w,h){
-  const a=sample(video,w,h)
-  if(!enroll||!canTag(a,performance.now())||!a.reference||!livePatch(video,w,h,.5,.5,a.reference))return false
-  color=a.reference;enroll=false;clear()
-  return true
  }
  function hit(video,w,h,x,y){
   const a=sample(video,w,h)
-  if(!color||!a.matched||!canTag(a,performance.now())||!onTorso(a,x,y))return null
-  if(!livePatch(video,w,h,x,y,color))return null
+  if(!reference||!a.matched||!a.head||!canTag(a,performance.now())||!onTorso(a,x,y))return null
+  const f=a.head,strict=performance.now()-a.captured>freshAge
+  if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict))return null
+  if(!compare(video,w,h,x,y,.034*h/w,.034,false,strict))return null
   const age=Math.ceil(performance.now()-a.captured)
   return age>=0&&age<=maxAge?age:null
  }
+ function forget(){
+  reference?.fill(0);reference=null;enroll=false;clear()
+ }
  start()
- return {sample,clear,loaded,lock,hit,
-  enroll(){color=null;enroll=true;clear()},
-  forget(){color=null;enroll=false;clear()},
-  get paired(){return !!color},
+ return {sample,clear,loaded,hit,forget,
+  enroll(){forget();enroll=true},
+  get paired(){return !!reference},
   retry(){if(!stopped&&status.status==='failed'){retries=1;start()}},
-  stop(){stopped=true;color=null;enroll=false;clear();dispose();status={status:'stopped'};canvas.width=0;reject(Error('Stopped'))}
+  stop(){stopped=true;forget();dispose();status={status:'stopped'};canvas.width=0;reject(Error('Stopped'))}
  }
 }

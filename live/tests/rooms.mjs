@@ -19,7 +19,7 @@ async function open(server,key=randomUUID()){
  })
  await once(ws,'open')
  return {
-  key,ws,send:(op,seq,target)=>ws.send(JSON.stringify({op,key,seq,target,age:54,roster:state?.roster,round:state?.start})),
+  key,ws,send:(op,seq,target)=>ws.send(JSON.stringify({op,key,seq,target,matching:'local-face-v1',age:54,roster:state?.roster,round:state?.start})),
   async wait(test){
    for(let i=0;i<150;i++){
     if(state&&test(state))return state

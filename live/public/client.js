@@ -71,11 +71,19 @@ function send(op,target){
  if(socket?.readyState===1)socket.send(JSON.stringify({op,target,seq:++seq}))
  else message('RECONNECTING')
 }
-function rpc(body){
+async function rpc(body){
  activeCode=body.op==='create'?Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x%31]).join(''):body.code
  if(!/^[A-Z2-9]{6}$/.test(activeCode))return Promise.reject(Error('Enter a six-character code'))
  session=crypto.randomUUID()
- return connect(body)
+ const token=epoch
+ for(let n=0;;n++){
+  try{return await connect(body)}
+  catch(e){
+   if(!e.retry||n>=2||token!==epoch)throw e
+   await new Promise(ok=>setTimeout(ok,300*(n+1)))
+   if(token!==epoch)throw Error('Cancelled')
+  }
+ }
 }
 function connect(body){
  return new Promise((resolve,reject)=>{
@@ -87,7 +95,11 @@ function connect(body){
    if(socket!==ws)return
    const r=JSON.parse(e.data)
    if(r.error){
-    if(!accepted){clearTimeout(timer);socket=null;ws.close();reject(Error(r.error))}
+    if(!accepted){
+     clearTimeout(timer);socket=null;ws.close()
+     const err=Error(r.retry?'Room unavailable. Check the code or ask the host to open a new room.':r.error)
+     err.retry=!!r.retry;reject(err)
+    }
     else error(r.error)
     return
    }
@@ -174,7 +186,7 @@ function updateLobby(){
  const host=room.players[0].id===me.id
  $('ready').hidden=cameraReady
  $('start').hidden=!host||room.players.length<2||!room.players.every(a=>a.ready)
- $('wait').textContent=room.players.length<2?'Waiting for a friend…':host?'Start when everyone is ready.':'Waiting for the host to start…'
+ $('wait').textContent=room.players.length<2?(room.temporary?'Waiting for a friend… Keep this tab open for this temporary room.':'Waiting for a friend…'):host?'Start when everyone is ready.':'Waiting for the host to start…'
 }
 $('train').onclick=practiceMenu
 function practiceMenu(){

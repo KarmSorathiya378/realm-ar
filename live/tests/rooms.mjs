@@ -32,7 +32,9 @@ async function open(server,key=randomUUID()){
 try{
  for(const server of servers){server.listen(0,'127.0.0.1');await once(server,'listening')}
  const a=await open(servers[0]),b=await open(servers.at(-1))
- a.send('create');await a.wait(s=>s.players?.length===1)
+ a.send('create')
+ const created=await a.wait(s=>s.players?.length===1)
+ assert.equal(created.temporary,!url)
  b.send('join');await a.wait(s=>s.players?.length===2)
  await b.wait(s=>s.players?.length===2)
  const c=await open(servers[0])

@@ -10,7 +10,7 @@ if ARGV[3]=="0" then redis.call("DEL",KEYS[1])
 else redis.call("SET",KEYS[1],ARGV[2],"EX",90) end
 redis.call("PUBLISH",KEYS[1],ARGV[2])
 return 1`
-export function createArena({url=process.env.REDIS_URL,requireStore=false,serve}={}){
+export function createArena({url=process.env.REDIS_URL,serve}={}){
  const server=createServer(serve||((_,res)=>res.writeHead(426).end('WebSocket required')))
  const sockets=new WebSocketServer({server,maxPayload:768,perMessageDeflate:false})
  const memory=new Map(), rooms=new Map()
@@ -28,7 +28,7 @@ export function createArena({url=process.env.REDIS_URL,requireStore=false,serve}
    client.version=s.version
    const p=s.players.find(q=>q.key===client.key)
    if(!p){client.ws.close(1000,'Left');continue}
-   client.send({...viewFor(s,client.key),t:Date.now()})
+   client.send({...viewFor(s,client.key),temporary:!db,t:Date.now()})
    clearTimeout(client.timer)
    const times=[s.end,p.reload,p.respawn].filter(t=>t>Date.now()&&!s.done)
    const wait=times.length?Math.min(...times)-Date.now()+15:Infinity
@@ -49,7 +49,10 @@ export function createArena({url=process.env.REDIS_URL,requireStore=false,serve}
    if(!s.players.some(p=>p.key===key)&&client.active){ws.close(1000,'Expired');return}
    const check=validateAction(s,key,a)
    if(!check.ok){
-    if(check.error!=='Inactive')client.send({error:check.error})
+    if(check.error!=='Inactive'){
+     const retry=!db&&a.op==='join'&&check.error==='Room not found'
+     client.send({error:check.error,retry})
+    }
     return
    }
    const next={...applyAction(s,key,a),version}
@@ -99,10 +102,6 @@ export function createArena({url=process.env.REDIS_URL,requireStore=false,serve}
    if(!a||typeof a.op!=='string'||a.op==='tick')return
    if(!client.key){
     if(!['join','create'].includes(a.op)||typeof a.key!=='string'||!/^[a-f0-9-]{36}$/.test(a.key)){ws.close(1008);return}
-    if(requireStore&&!url){
-     client.send({error:'Multiplayer needs REDIS_URL on the server. Solo practice is available.'})
-     ws.close(1011);return
-    }
     client.key=a.key
     if(!rooms.has(channel))rooms.set(channel,new Set())
     rooms.get(channel).add(client)

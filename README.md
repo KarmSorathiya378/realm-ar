@@ -7,10 +7,10 @@ Your surroundings are the play space. Hold your phone in landscape for a 60-seco
 [Import REALM from GitHub](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FKarmSorathiya378%2Frealm-ar)
 
 1. Import **KarmSorathiya378/realm-ar** from **main**. Keep the repository root as the Root Directory and choose **Other** if Vercel asks for a framework. The checked-in vercel.json builds with `npm run build` and serves `dist`.
-2. For multiplayer, connect a Redis database near the function region. Set the server-only environment variable `REDIS_URL` to its Redis connection string, preferably `rediss://...`. Use the TCP connection string with credentials, not the REST endpoint. The database must allow GET, SET, DEL, EVAL, PUBLISH and SUBSCRIBE. Redeploy after changing environment variables. Never commit secrets.
+2. For reliable multiplayer across server instances, connect a Redis database near the function region. Set the server-only environment variable `REDIS_URL` to its Redis connection string, preferably `rediss://...`. Use the TCP connection string with credentials, not the REST endpoint. The database must allow GET, SET, DEL, EVAL, PUBLISH and SUBSCRIBE. Redeploy after changing environment variables. Never commit secrets.
 3. Open the HTTPS deployment in a phone browser. For multiplayer, share the public production URL with the second phone. Both devices need access to the same deployment.
 
-**Solo practice and Camera check work without Redis.** Without REDIS_URL the room service explains what is missing. The game serves its own assets. There is no external game host, embed or hosting badge.
+**You can try a two-player game without Redis.** Rooms then live in memory on one server instance. Keep both tabs open. Joining retries twice if the room is missing. A different instance or a server restart can make the room unavailable. For public play, set `REDIS_URL` to let instances share room state. Solo practice and Camera check run entirely on the device. The game serves its own assets. There is no external game host, embed or hosting badge.
 
 ## Play
 

@@ -3,17 +3,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "bash scripts/build.sh",
-    "validate": "node scripts/validate-artifact.mjs",
-    "dev": "node scripts/dev.mjs",
-    "test": "node --test"
+    "build": "node live/build.mjs",
+    "dev": "node live/dev.mjs",
+    "test": "node live/tests/pose.mjs && node live/tests/rules.mjs && node live/tests/range.mjs && node live/tests/rooms.mjs",
+    "legacy:build": "bash scripts/build.sh",
+    "legacy:dev": "node scripts/dev.mjs",
+    "legacy:test": "node --test test",
+    "validate": "node scripts/validate-artifact.mjs"
   },
   "dependencies": {
     "@fontsource/barlow-condensed": "5.2.6",
     "@fontsource/teko": "5.2.6",
     "esbuild": "0.25.10",
+    "ioredis": "5.11.1",
     "jsqr": "1.4.0",
     "qrcode-generator": "1.4.4",
-    "three": "0.180.0"
+    "three": "0.180.0",
+    "ws": "8.23.3"
   }
 }

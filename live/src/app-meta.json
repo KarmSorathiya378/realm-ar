@@ -1,6 +1,6 @@
 {
   "og_title": "REALM AR",
-  "og_description": "A two-player live camera duel. Play face to face in the same space with on-device pose detection and no printed markers.",
-  "og_image_url": "https://realm-ar.higgsfield.app/launch.jpg",
-  "marketplace_cover_url": "https://realm-ar.higgsfield.app/launch.jpg"
+  "og_description": "Practice on moving targets or play face to face in a live camera duel.",
+  "og_image_url": "/cover.webp",
+  "favicon_url": "/icon.svg"
 }

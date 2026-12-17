@@ -127,3 +127,31 @@ header button{min-height:36px;width:38px}.kicker,footer{font-size:10px}
 #game.preview #info:not([hidden]){bottom:7%;max-width:85%}
 #top strong{min-width:142px;text-align:center}
 #game #info[hidden]{display:none}
+
+/* Keep the touch target clear of headings, the camera and WebGL layers. */
+dialog{padding-top:14px}
+dialog .row{position:sticky;top:0;z-index:5;justify-content:space-between;pointer-events:none}
+dialog #close,#game #exit{position:relative;z-index:6;display:flex;width:48px;min-width:48px;height:48px;min-height:48px;align-items:center;justify-content:center;touch-action:manipulation;pointer-events:auto;padding:0;font:29px/1 Arial;border-radius:50%;background:#15191f;color:#fff}
+dialog h2{margin-top:0;overflow-wrap:anywhere}
+#game #top{z-index:4;height:48px;pointer-events:none}
+#cam,#gl,#fx,#rangeLayer{pointer-events:none}
+#rangeLayer{position:absolute;inset:0;width:100%;height:100%}
+#game.training #fx{pointer-events:auto;touch-action:none;cursor:grab}
+#game.training #shield,#game:not(.training) #resetAim{display:none}
+#game.training #resetAim{position:absolute;bottom:17%;left:var(--edge);padding:0 14px;background:#10151dc9;touch-action:manipulation}
+#game.training #info:not([hidden]){bottom:14%;pointer-events:none}
+#game.training #health{font-variant-numeric:tabular-nums}
+#menu .buttons button{touch-action:manipulation}
+#practice{background:#12151ab0;font-size:16px}
+@media(orientation:landscape) and (max-height:550px){
+ dialog{padding:8px 16px 12px;max-height:94dvh}
+ dialog .row{position:sticky;top:0;right:auto;float:right;margin:0 0 0 6px}
+ dialog h2{min-height:48px;display:flex;align-items:center;max-width:calc(100% - 58px);font-size:clamp(27px,9vh,38px)}
+ dialog h2+*{clear:both}
+ #menu h1{font-size:20vh;margin:5px 0 1px}
+ #menu .buttons button{min-height:35px;height:11.5vh}
+ .buttons{gap:5px}
+ #home{padding-block:6px}
+}
+@media(max-height:350px){#menu h1{font-size:16vh}#menu .buttons button{min-height:32px}}
+#close svg,#exit svg{pointer-events:none;stroke-width:2.4}

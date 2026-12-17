@@ -4,3 +4,7 @@ node_modules/
 .wrangler/
 worker/index.js
 preview/
+.vercel/
+.env
+.env.*
+!.env.example

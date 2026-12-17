@@ -47,7 +47,8 @@ export function partial(j){
 
 // Connected regions in a landscape person probability mask. Reject tiny
 // specks, competing silhouettes and uniform foreground before confirmation.
-export function silhouette(prob,w,h){
+export function silhouette(prob,w,h,scale=1){
+ const margin=(1-scale)/2
  const size=w*h
  if(!w||!h||size!==prob.length)return {status:'search'}
  const pixels=new Uint8Array(size),queue=new Int32Array(size)
@@ -77,13 +78,17 @@ export function silhouette(prob,w,h){
   if(best)return {status:'multiple'}
   const mask=new Uint8Array(size)
   for(let k=0;k<count;k++)mask[queue[k]]=1
-  best=region(left/w,top/h,(right+1)/w,(base+1)/h,{mask,w,h})
+  best=region(margin+left/w*scale,margin+top/h*scale,
+   margin+(right+1)/w*scale,margin+(base+1)/h*scale,{mask,w,h,scale})
  }
  return best||{status:'search'}
 }
 
 export function onPart(p,x,y){
- if(p.mask)return x>=0&&y>=0&&x<1&&y<1&&!!p.mask[Math.floor(y*p.h)*p.w+Math.floor(x*p.w)]
+ if(p.mask){
+  const u=(x-.5)/p.scale+.5,v=(y-.5)/p.scale+.5
+  return u>=0&&v>=0&&u<1&&v<1&&!!p.mask[Math.floor(v*p.h)*p.w+Math.floor(u*p.w)]
+ }
  if(p.points){
   return p.points.slice(1).some((b,i)=>{
    const a=p.points[i],dx=(b.x-a.x)*1.6,dy=b.y-a.y,px=(x-a.x)*1.6,py=y-a.y

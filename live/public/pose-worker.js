@@ -14,19 +14,44 @@ async function prepareMask(){
   outputCategoryMask:false,outputConfidenceMasks:true
  })
 }
+// A small exposed area can disappear when the landscape model resizes
+// the full frame. Try a closer view around the reticle only after the
+// full scene passes the ambiguity check and returns no supported region.
+let zoom
+function centerCrop(frame){
+ const {width:w,height:h}=frame
+ if(zoom?.w!==w||zoom?.h!==h){
+  const canvas=()=>new OffscreenCanvas(w,h).getContext('2d',{willReadFrequently:true})
+  zoom={w,h,source:canvas(),dest:canvas()}
+ }
+ const {source,dest}=zoom
+ source.putImageData(frame,0,0)
+ dest.drawImage(source.canvas,w/6,h/6,w*2/3,h*2/3,0,0,w,h)
+ return dest.getImageData(0,0,w,h)
+}
+function segment(frame,scale){
+ const result=segmenter.segment(frame)
+ try{
+  const mask=result.confidenceMasks[0]
+  return silhouette(mask.getAsFloat32Array(),mask.width,mask.height,scale)
+ }finally{result.close()}
+}
 function visible(pose,rgba,w,h){
  if(!segmenter||pose.status==='multiple'||pose.status==='single'&&!pose.partial)return pose
- let result
  try{
-  result=segmenter.segment(new ImageData(rgba,w,h))
-  const mask=result.confidenceMasks[0]
-  const body=silhouette(mask.getAsFloat32Array(),mask.width,mask.height)
+  const frame=new ImageData(rgba,w,h)
+  let body=segment(frame,1)
+  const small=body.status==='single'&&body.bottom-body.y<.13&&
+   Math.abs(body.x-.5)<.19&&Math.abs(body.y-.5)<.24
+  if(pose.status==='search'&&(body.status==='search'||small)){
+   const closer=segment(centerCrop(frame),2/3)
+   if(closer.status!=='search')body=closer
+  }
   if(body.status==='single'&&pose.partial&&Math.abs(body.x-pose.x)>.10+(body.width+pose.width)*.59){
    return {status:'multiple'}
   }
   if(body.status!=='search')return body
  }catch{segmenter=null}
- finally{result?.close()}
  return pose
 }
 async function load(name){

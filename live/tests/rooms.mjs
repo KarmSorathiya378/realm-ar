@@ -19,7 +19,7 @@ async function open(server,key=randomUUID()){
  })
  await once(ws,'open')
  return {
-  key,ws,send:(op,seq,target)=>ws.send(JSON.stringify({op,key,seq,target})),
+  key,ws,send:(op,seq,target)=>ws.send(JSON.stringify({op,key,seq,target,age:54,roster:state?.roster,round:state?.start})),
   async wait(test){
    for(let i=0;i<150;i++){
     if(state&&test(state))return state
@@ -41,6 +41,9 @@ try{
  c.send('join');await c.wait(s=>s.error==='Room full')
  a.send('ready');b.send('ready')
  await a.wait(s=>s.players.every(p=>p.ready))
+ await b.wait(s=>s.players.every(p=>p.ready))
+ a.send('pair',0,'Echo');b.send('pair',0,'Nova')
+ await a.wait(s=>s.players.every(p=>p.paired))
  a.send('start')
  await b.wait(s=>s.start>0)
  await delay(3450)

@@ -1,11 +1,12 @@
 import {profile,reloadTime,eligible,advance} from '../public/weapons.js'
+import {maxAge} from '../public/shirt.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:2}
 const ids=['Nova','Echo']
 function spawn(p){
  return {...p,hp:100,score:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0}
 }
 export function setup(players){
- return {mode:'duel',players:players.map((id,i)=>spawn({id:ids[i],key:id,name:ids[i],seen:0,ready:false})),start:0,end:0,done:false,expiry:0}
+ return {mode:'duel',roster:0,players:players.map((id,i)=>spawn({id:ids[i],key:id,name:ids[i],seen:0,ready:false})),start:0,end:0,done:false,expiry:0}
 }
 const no=error=>({ok:false,error})
 export function validateAction(r,id,a){
@@ -20,7 +21,12 @@ export function validateAction(r,id,a){
  }
  if(!p)return no('Session expired')
  if(['join','ready','leave','tick'].includes(a.op))return {ok:true}
- if(a.op==='start')return !r.start&&p===r.players[0]&&r.players.length>=2&&r.players.every(q=>q.ready)?{ok:true}:no('All players must be ready')
+ if(a.op==='pair'||a.op==='unpair'){
+  return !r.start&&a.roster===r.roster&&r.players.length===2&&r.players.every(q=>q.ready)&&r.players.some(q=>q!==p&&q.id===a.target)
+   ?{ok:true}:no('Confirm the current player')
+ }
+ if(a.op==='start')return !r.start&&p===r.players[0]&&r.players.length===2&&r.players.every(q=>q.ready&&q.paired)
+  ?{ok:true}:no('Both players must confirm each other')
  if(a.op==='reset')return r.done&&p===r.players[0]?{ok:true}:no('Host only')
  if(!r.start||r.done||a.t<r.start||a.t>=r.end||!p.hp||!Number.isSafeInteger(a.seq)||a.seq<=p.seq)return no('Inactive')
 
@@ -29,7 +35,11 @@ export function validateAction(r,id,a){
  const ammo=p.reload&&!cycling?gun.capacity:p.ammo
  if(a.op==='shield'&&a.t>=p.next)return {ok:true}
  if(a.op==='reload'&&!cycling&&ammo<gun.capacity)return {ok:true}
- if(a.op==='fire'&&ammo&&!cycling&&eligible(p,a.t,gun.interval)&&(!a.target||r.players.some(q=>q.id===a.target&&q.key!==id)))return {ok:true}
+ if(a.op==='fire'&&ammo&&!cycling&&eligible(p,a.t,gun.interval)){
+  if(!a.target)return {ok:true}
+  if(a.roster===r.roster&&a.round===r.start&&Number.isInteger(a.age)&&a.age>=0&&a.age<=maxAge&&
+   p.paired&&r.players.some(q=>q.paired&&q.id===a.target&&q.key!==id))return {ok:true}
+ }
  return no('Inactive')
 }
 export function applyAction(state,id,a){
@@ -40,9 +50,16 @@ export function applyAction(state,id,a){
   const slot=ids.find(i=>!r.players.some(q=>q.id===i))
   p=spawn({id:slot,key:id,weapon:profile(a.weapon).id,name:String(a.name||'').replace(/[^a-z0-9 _-]/gi,'').trim().slice(0,12)||slot,ready:false,seen:t})
   r.players.push(p)
+  r.roster=(r.roster||0)+1
+  for(const q of r.players)q.paired=false
  }
  if(p)p.seen=t
  if(a.op==='ready')p.ready=true
+ if(a.op==='pair'||a.op==='unpair')p.paired=a.op==='pair'
+ if(a.op==='leave'||a.op==='reset'){
+  r.roster=(r.roster||0)+1
+  for(const q of r.players)q.paired=false
+ }
  if(a.op==='leave')r.players=r.players.filter(q=>q!==p)
  if(a.op==='reset'){r.done=false;r.start=0;r.end=0;r.players=r.players.map(spawn)}
  if(a.op==='start'){r.start=t+3300;r.end=r.start+90000;r.players=r.players.map(spawn)}

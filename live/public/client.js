@@ -17,6 +17,7 @@ $('sound').onclick=()=>{$('sound').innerHTML=icon(sound.toggle()?'mute':'sound')
 const panel=$('panel'),cam=$('cam'),game=$('game'),fx=$('fx'),ctx=fx.getContext('2d')
 let cameraReady=false,drill=null,drag=null,pausedAt=0,gyro=false,startedFullscreen=false
 const layer=$('rangeLayer'),plates=layer.getContext('2d')
+let pairing=null
 let room,preview=false,me,clock=0,epoch=0,seq=0,playing=false,paused=false,held=false,render,stream,tracker
 let hit,noticeUntil,reloadAt,sway=0,targets=[],lastHP,lastCountdown
 const spray=recoil()
@@ -113,7 +114,7 @@ function popup(title,body,back=leave){
 function message(s,ms=1450){$('notice').textContent=s;noticeUntil=now()+ms}
 function error(s){if(panel.open)$('error').textContent=s;else message(s)}
 function leave(){
- epoch++;held=playing=paused=false
+ endPairing();epoch++;held=playing=paused=false
  drop();attempts=0;online=true;stopCamera()
  drill=drag=null;gyro=false;layer.hidden=true
  game.classList.remove('training','preview','waiting')
@@ -124,7 +125,7 @@ function leave(){
  room=null;preview=false;clock=0;seq=0
  if(location.search)history.replaceState({},'',location.pathname)
 }
-$('help').onclick=()=>popup('How to play','<p>Your surroundings are the arena. Play in landscape in a clear space. Choose Plates for a solo drill or Friend for one-phone practice with a consenting friend. Turn your phone to aim. Drag and Center work in Plates.</p><p>For a live duel, play with one consenting friend in a clear space. Both phones need camera access. Share the invite link or room code and tap Enable camera.</p><p>Start with your upper bodies visible. A name bar follows the visible player. The game assumes the one person it sees is your rival. Keep bystanders out of view.</p><p>Hold either Fire button to tag. Tap the weapon strip to switch Auto or Single. Tap the sight to toggle it or hold to aim. Use the circular arrow to reload and the shield for cover. Camera processing stays on this phone.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
+$('help').onclick=()=>popup('How to play','<p>Your surroundings are the arena. Play in landscape in a clear space. Choose Plates for a solo drill or Friend for one-phone practice with a consenting friend. Turn your phone to aim. Drag and Center work in Plates.</p><p>For a live duel, play with one consenting friend in a clear space. Both phones need camera access. Share the invite link or room code and tap Enable camera.</p><p>Center your friend’s shirt and tap Confirm. Use distinct colors and keep others out of the play area. Aim at the matching fabric inside green corners. Identical tops or poor light can cause mistakes.</p><p>Hold either Fire button to tag. Tap the weapon strip to switch Auto or Single. Tap the sight to toggle it or hold to aim. Use the circular arrow to reload and the shield for cover. Camera processing stays on this phone.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
 let socket=null,session='',retryTimer=0,attempts=0,activeCode=''
 function drop(){
  clearTimeout(retryTimer)
@@ -134,10 +135,10 @@ function drop(){
   old.close()
  }
 }
-function send(op,target){
+function send(op,target,age){
  if(socket?.readyState===1){
   const id=++seq
-  socket.send(JSON.stringify({op,target,seq:id}))
+  socket.send(JSON.stringify({op,target,seq:id,age,roster:room?.roster,round:room?.start}))
   return id
  }
  else message('RECONNECTING')
@@ -204,6 +205,7 @@ function receive(r){
  unconfirmed=unconfirmed.filter(id=>id>me.seq&&id!==r.rejected)
  if(r.done&&!old.done)results()
  else if(!r.start&&old.start){seq=0;lobby()}
+ else if(!r.start&&pairing&&r.roster!==old.roster){endPairing();tracker?.forget();game.classList.add('waiting');lobby()}
  else if(!r.start){updateLobby();if(cameraReady&&!me.ready&&game.classList.contains('waiting'))send('ready')}
  else if(!old.start)begin()
  if(playing){
@@ -244,27 +246,28 @@ $('create').onclick=()=>form('create');$('join').onclick=()=>form('join')
 let lobbyKey=''
 function lobby(){
  lobbyKey='';panel.dataset.view='lobby'
- popup(room.code,'<div id=members></div><p id=rule></p><button id=share>Copy invite link</button><button id=ready class=hot>Enable camera</button><button hidden id=start class=hot>Start match</button><p id=wait></p>')
+ popup(room.code,'<div id=members></div><p id=rule></p><button id=share>Copy invite link</button><button id=ready class=hot>Enable camera</button><p id=wait></p>')
  $('share').onclick=async()=>{
   const url=location.origin+'/?join='+room.code
   try{await navigator.clipboard.writeText(url);$('share').textContent='Link copied'}
   catch{error('Share the room code '+room.code)}
  }
  $('ready').onclick=enable
- $('start').onclick=()=>send('start')
  updateLobby()
 }
 function updateLobby(){
+ if(cameraReady&&room.players.length===2&&room.players.every(q=>q.ready)){
+  if(!pairing)startPairing('duel')
+  return
+ }
  if(!$('members'))return
  let key=room.players.map(a=>a.id+a.name+a.ready).join()+cameraReady
  if(lobbyKey===key)return
  lobbyKey=key
  $('members').innerHTML=room.players.map((a,i)=>'<div class=split>'+a.name+(a.id===me.id?' (you)':'')+' · '+profile(a.weapon).name+'<span>'+(a.ready?'READY · ':'')+(i?'':'HOST · ')+a.id+'</span></div>').join('')
- $('rule').textContent='Only play with your friend in view. Camera processing stays on this phone. The game detects a pose and cannot verify identity.'
- const host=room.players[0].id===me.id
+ $('rule').textContent='Both players will confirm each other’s shirt. Wear distinct colors and keep others out of view. Camera data stays on this phone.'
  $('ready').hidden=cameraReady
- $('start').hidden=!host||room.players.length<2||!room.players.every(a=>a.ready)
- $('wait').textContent=room.players.length<2?(room.temporary?'Waiting for a friend… Keep this tab open for this temporary room.':'Waiting for a friend…'):host?'Start when everyone is ready.':'Waiting for the host to start…'
+ $('wait').textContent=room.players.length<2?'Waiting for a friend… Keep this tab open.':cameraReady?'Waiting for their camera…':'Enable both cameras to pair.'
 }
 $('train').onclick=practiceMenu
 function practiceMenu(){
@@ -273,7 +276,7 @@ function practiceMenu(){
  function select(friend){
   $('platesMode').setAttribute('aria-pressed',String(!friend))
   $('friendMode').setAttribute('aria-pressed',String(friend))
-  $('practiceHint').textContent=friend?'One phone · 60 seconds. Play with one consenting friend in view. Point the camera at their upper body.':'60 seconds · Moving plates only. Turn or drag to aim.'
+  $('practiceHint').textContent=friend?'One phone · 60 seconds. Confirm your friend’s shirt before play. Pick a distinct color. Keep others out of view.':'60 seconds · Moving plates only. Turn or drag to aim.'
   $('backyard').textContent=friend?'Start friend practice':'Start camera practice'
  }
  $('platesMode').onclick=()=>select(false)
@@ -323,7 +326,8 @@ async function startRange(){
   }
  }
  tracker?.clear()
- drill=range(Date.now()+2500,Math.random,gun.id,friend)
+ if(friend){startPairing('friend');return}
+ drill=range(Date.now()+2500,Math.random,gun.id,false)
  begin()
 }
 function pauseRange(){
@@ -351,7 +355,7 @@ function pauseRange(){
  $('resume').onclick=resume;$('restart').onclick=startRange;$('quit').onclick=leave
 }
 function finishRange(){
- clearInterval(posePulse);tracker?.clear()
+ clearInterval(posePulse);tracker?.forget()
  playing=held=paused=false;drag=null;sound.stop();clearEffects()
  const accuracy=me.shots?Math.round(100*me.hits/me.shots):0
  let record=me.score
@@ -435,8 +439,97 @@ async function enable(){
   $('retry').onclick=enable
  }
 }
+// Registration runs outside the clock, including on a friend-practice restart.
+function startPairing(kind){
+ clearInterval(posePulse);clearEffects()
+ playing=paused=false;targets=[];drill=null
+ const name=kind==='friend'?'Friend':room.players.find(q=>q.id!==me.id).name
+ pairing={kind,name,pending:0}
+ tracker.enroll()
+ panel.close();panel.replaceChildren();$('home').hidden=true;game.hidden=false
+ game.classList.remove('waiting','training');game.classList.add('pairMode')
+ $('pairName').textContent='PAIR  /  '+name
+ $('pairing').hidden=false
+ resize();pairFrame()
+}
+function endPairing(){
+ pairing=null;$('pairing').hidden=true;game.classList.remove('pairMode')
+}
+$('cancelPair').onclick=leave
+$('start').onclick=()=>{if(pairing?.kind==='duel'&&tracker.paired)send('start')}
+$('rescan').onclick=()=>{
+ if(pairing?.kind!=='duel'||!online)return
+ if(send('unpair',room.players.find(q=>q.id!==me.id).id))pairing.rescanning=performance.now()
+}
+$('confirmPair').onclick=()=>{
+ if(!pairing)return
+ if(!hasCamera()||pairing.failed){
+  cam.play().catch(()=>{});tracker.retry()
+  return
+ }
+ if(!tracker.lock(cam,w,h)){
+  pairing.missed=performance.now()+1600
+  return
+ }
+ if(pairing.kind==='friend'){
+  drill=range(Date.now()+2500,Math.random,gun.id,true)
+  begin()
+ }else{
+  pairing.pending=performance.now()
+  send('pair',room.players.find(q=>q.id!==me.id).id)
+ }
+}
+function pairFrame(){
+ const duo=pairing.kind==='duel'
+ const other=duo&&room.players.find(q=>q.id!==me.id)
+ const host=duo&&me===room.players[0]
+ const ack=duo&&me.paired
+ const time=performance.now()
+ // Keep the reference until the server accepts a rescan. The host could
+ // start the match while the other phone's request is in flight.
+ if(pairing.rescanning&&!ack){
+  tracker.enroll();pairing.rescanning=0;pairing.pending=0
+ }
+ if(time-pairing.rescanning>3000)pairing.rescanning=0
+ const good=ack&&other?.paired&&tracker.paired&&!pairing.rescanning
+ if(duo&&tracker.paired&&!ack&&online&&time-pairing.pending>2400){
+  pairing.pending=time
+  send('pair',other.id)
+ }
+ const a=tracker.sample(cam,w,h)
+ const locked=tracker.paired
+ const found=!locked&&w>=h&&!!a.reference&&canTag(a,time)
+ const retry=a.status==='failed'||a.status==='paused'
+ pairing.failed=retry
+ $('pairing').classList.toggle('acquired',locked||found)
+ $('pairing').classList.toggle('locked',locked)
+ $('confirmPair').hidden=locked&&!retry
+ $('confirmPair').disabled=(!found&&!retry)||!online
+ display('confirmPair',retry?'Retry':'Confirm')
+ $('rescan').hidden=!locked||retry||!ack
+ $('rescan').disabled=!online||!!pairing.rescanning
+ $('start').hidden=!host||!good||retry
+ $('start').disabled=!online
+ display('pairStatus',locked?'PAIRED':found?'READY':'SCANNING')
+ let prompt='Center the dot on their shirt'
+ let note='Show one friend from shoulders to waist. Use a distinct color.'
+ if(a.status==='multiple')prompt='Keep one player in view'
+ if(a.status==='single'&&!found)note='Keep the dot on plain fabric. Move closer or find better light.'
+ if(found){prompt=duo?'Is this '+pairing.name+'?':'Is this your friend?';note='Confirm the shirt under the dot. Colors stay on this phone.'}
+ if(pairing.missed>time){prompt='Hold steady and tap again';note='Choose a plain patch of their shirt, away from hands or logos.'}
+ if(a.status==='slow')prompt='Adjusting camera speed…'
+ if(locked){
+  prompt=good?'Both players paired':ack?'Waiting for '+pairing.name:'Confirming…'
+  note=good&&!host?'Waiting for the host to start.':'Aim at matching fabric inside the green corners.'
+ }
+ if(retry){prompt='Tracking paused';note='Tap Retry to resume the camera.'}
+ if(pairing.rescanning)prompt='Resetting…'
+ if(!online)prompt='Reconnecting…'
+ display('direction',prompt);display('pairNote',note)
+}
 function begin(){
  if(!stream||!drill&&!tracker)return
+ endPairing()
  if(drill){
   clock=0;me=Object.assign(drill.state,{hp:100,next:0,shield:0})
   room={players:[me],start:me.start,end:me.end,mode:'range'}
@@ -468,7 +561,7 @@ function begin(){
  $('notice').textContent='';labels.score=undefined;display('score',preview?'CAMERA CHECK':'')
 }
 function results(){
- clearInterval(posePulse)
+ clearInterval(posePulse);tracker?.forget()
  playing=held=paused=false;sound.stop();clearEffects()
  game.classList.add('waiting')
  const ranked=[...room.players].sort((a,b)=>room.mode==='royale'?b.hp-a.hp||b.score-a.score:b.score-a.score||b.hp-a.hp)
@@ -540,12 +633,10 @@ function shoot(stamp){
  let onPlayer=false
  if(!drill||drill.friend){
   const rival=drill?null:room.players.find(q=>q.id!==me.id)
-  const latest=tracker?.sample(cam,w,h)
-  if((drill||rival?.hp)&&canTag(latest,performance.now())){
-   onPlayer=targetFor(latest,rival,ray).inside
-  }
+  const age=tracker?.hit(cam,w,h,.5+ray.x*h/w,.5+ray.y)
+  onPlayer=Number.isInteger(age)&&!!(drill||rival?.hp&&me.paired&&rival.paired)
   if(!drill){
-   const id=send('fire',onPlayer?rival.id:undefined)
+   const id=send('fire',onPlayer?rival.id:undefined,onPlayer?age:undefined)
    if(!id)return false
    unconfirmed.push(id)
    if(onPlayer)kind=rival.shield>t?'shield':'player'
@@ -638,7 +729,8 @@ function showTracking(status){
   respawn:'Waiting for respawn',
   search:preview?'Show one player in the camera':'Looking for player',
   confirm:'Finding player…',
-  multiple:preview?'Keep one person in view':'Keep one player in view for hits',
+  different:'No shirt match',
+  multiple:preview?'Keep one person in view':'Unclear match · move apart',
   slow:'Adjusting tracking…',
   restarting:'Resuming tracking…',
   paused:'Camera paused · tap to resume',
@@ -655,7 +747,7 @@ function renderPlayers(t,ray){
  const local=preview||drill?.friend
  const p=local?null:room.players.find(q=>q.id!==me.id)
  const blocked=!local&&(!p||!p.hp)
- const status=blocked?'respawn':canTag(a,performance.now())?'single':a.status==='single'?'search':a.status
+ const status=blocked?'respawn':canTag(a,performance.now())&&(preview||a.matched)?'single':a.status==='single'?'search':a.status
  showTracking(status)
  if(status!=='single')return
  const x=a.x*w,y=a.y*h,bottom=a.bottom*h
@@ -772,6 +864,7 @@ function draw(t){
 }
 function frame(){
  requestAnimationFrame(frame)
+ if(pairing){pairFrame();return}
  if(!playing)return
  const t=now()
  if(paused)return

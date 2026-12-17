@@ -45,12 +45,10 @@ export function partial(j){
  return {status:'search'}
 }
 
-// Connected regions in a landscape person probability mask. Reject tiny
-// specks, competing silhouettes and uniform foreground before confirmation.
-export function silhouette(prob,w,h,scale=1){
- const margin=(1-scale)/2
+// Keep separate foreground islands available for matching before picking a player.
+export function components(prob,w,h,peek=false){
  const size=w*h
- if(!w||!h||size!==prob.length)return {status:'search'}
+ if(!w||!h||size!==prob.length)return []
  const pixels=new Uint8Array(size),queue=new Int32Array(size)
  for(let i=0;i<size;i++)pixels[i]=prob[i]>.78?1:0
  const regions=[]
@@ -73,12 +71,18 @@ export function silhouette(prob,w,h,scale=1){
    if(y)push(i-w)
    if(y<h-1)push(i+w)
   }
-  if(count<size*.003||solid<count*.45||right-left<4||base-top<5)continue
-  if(count>size*.84)return {status:'search'}
+  if(count<size*(peek ? .0015 : .003)||solid<count*(peek ? .32 : .45)||right-left<(peek?3:4)||base-top<5)continue
+  if(count>size*.84)return []
   regions.push({left,right,top,base,count,indices:queue.slice(0,count)})
  }
+ return regions.sort((a,b)=>b.count-a.count)
+}
+
+export function silhouette(prob,w,h,scale=1){
+ const margin=(1-scale)/2,size=w*h
+ const regions=components(prob,w,h)
  if(!regions.length)return {status:'search'}
- const [main,...rest]=regions.sort((a,b)=>b.count-a.count)
+ const [main,...rest]=regions
  let {left,top,right,base}=main
  const mask=new Uint8Array(size)
  for(const index of main.indices)mask[index]=1
@@ -104,7 +108,7 @@ export function silhouette(prob,w,h,scale=1){
 
 export function onPart(p,x,y){
  if(p.mask){
-  const u=(x-.5)/p.scale+.5,v=(y-.5)/p.scale+.5
+  const u=(x-.5)/p.scale+.5,v=(y-.5)/(p.scaleY??p.scale)+.5
   return u>=0&&v>=0&&u<1&&v<1&&!!p.mask[Math.floor(v*p.h)*p.w+Math.floor(u*p.w)]
  }
  if(p.points){

@@ -24,7 +24,10 @@ function match(weapon){
  }
  cmd('1','create',1,{weapon})
  cmd('2','join',2)
- cmd('1','ready',3);cmd('2','ready',4);cmd('1','start',5)
+ cmd('1','ready',3);cmd('2','ready',4)
+ cmd('1','pair',4,{target:'Echo',roster:state.roster})
+ cmd('2','pair',4,{target:'Nova',roster:state.roster})
+ cmd('1','start',5)
  return cmd
 }
 

@@ -16,6 +16,16 @@
 </main>
 <section id=game hidden>
 <video id=cam autoplay muted playsinline></video>
+<section id=pairing hidden aria-label="Confirm player">
+ <header><button id=cancelPair aria-label="Leave setup">×</button><strong id=pairName></strong><b id=pairStatus></b></header>
+ <div id=guide><i></i></div>
+ <div class=pairBar>
+  <div><b id=direction></b><small id=pairNote></small></div>
+  <button id=rescan hidden>Rescan</button>
+  <button id=confirmPair class=hot disabled>Confirm</button>
+  <button id=start class=hot hidden>Start match</button>
+ </div>
+</section>
 <canvas id=rangeLayer hidden></canvas><canvas id=gl></canvas><canvas id=fx></canvas><div id=damage></div>
 <div id=top><button id=exit aria-label="Match menu">II</button><strong id=score></strong></div>
 <button id=resetAim aria-label="Center aim">Center</button><div id=info></div><div id=notice></div>

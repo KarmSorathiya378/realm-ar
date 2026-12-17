@@ -81,10 +81,10 @@ export function rig(canvas){
    o.material=simple.get(mat)
   })
  }
- let lite=false,overloaded=0
+ let lite=false,overloaded=0,resting=null,restAt=0
  let width=0,height=0,round=0,stamp=0,previous=0,quality=1,slow=0,fast=0
  function clear(){
-  stamp=previous=slow=fast=0
+  stamp=previous=slow=fast=0;resting=null
   for(const s of shells){s.born=-Infinity;s.g.visible=false}
  }
  function draw(w,h,t,shot,p,sway,ads,light={power:1,warm:0,side:0},pitch=0,target=null,ray=null,empty=true){
@@ -106,6 +106,11 @@ export function rig(canvas){
    }
   }
   previous=t
+  // On overloaded devices, let the compositor keep the idle weapon in
+  // place. Spend the saved frames on the live video and player masks.
+  // Always redraw a shot, motion, reload, aim transition or moving plate.
+  const idle=lite&&!target&&!p&&!ads&&(!shot||t-shot>550)&&Math.abs(sway)+Math.abs(pitch)<.035
+  if(idle&&resting&&width===w&&height===h&&t-restAt<540)return resting
   if(width!==w||height!==h){
    width=w;height=h;cam.aspect=w/h;cam.updateProjectionMatrix()
    const base=Math.min(devicePixelRatio,1.7,Math.sqrt(1300000/(w*h)))
@@ -173,7 +178,9 @@ export function rig(canvas){
   }
   plate(target,t)
   renderer.render(scene,cam)
-  return {muzzle:project(muzzle,w,h),lens:project(lens,w,h),kick}
+  const result={muzzle:project(muzzle,w,h),lens:project(lens,w,h),kick}
+  resting=idle?result:null;restAt=t
+  return result
  }
  draw.clear=clear;draw.equip=equip
  return draw

@@ -2,6 +2,7 @@ import {network,detect} from './pose.mjs'
 
 import {FilesetResolver,ImageSegmenter} from '@mediapipe/tasks-vision'
 import {silhouette} from './visible.js'
+import {closeScale,closeHeight,matchShirt,readShirt,nearCenter} from './shirt.js'
 
 // Load the optional segmentation pass in the background. The pose path
 // remains available on browsers without worker WebGL, or on slow networks.
@@ -56,6 +57,39 @@ function visible(pose,rgba,w,h){
  }catch{segmenter=null}
  return pose
 }
+function foreground(rgba,w,h){
+ if(!segmenter)return null
+ try{
+  const result=segmenter.segment(new ImageData(rgba,w,h))
+  try{
+   const mask=result.confidenceMasks[0]
+   if(mask.width===w&&mask.height===h)return mask.getAsFloat32Array().slice()
+  }finally{result.close()}
+ }catch{segmenter=null}
+ return null
+}
+
+function observe({rgba,w,h,color,detail,enrolling},predict){
+ const pose=detect(predict(rgba,w,h))
+ if(!color){
+  const body=visible(pose,rgba,w,h)
+  if(enrolling)body.swatch=readShirt(body,rgba,w,h)
+  return body
+ }
+ const pixels=foreground(rgba,w,h)
+ const current=matchShirt(pose,rgba,w,h,color,pixels)
+ if(current.status==='multiple'||!detail||!nearCenter(detail,w,h,color))return current
+ if(current.matched&&(current.mask[(w*h)>>1]||Math.abs(current.x-.5)>.12))return current
+ // Don't let a cropped view override a clear nonmatching torso.
+ if(pose.status==='single'&&!pose.partial&&Math.abs(pose.x-.5)<pose.width&&pose.y<.56&&pose.bottom>.44&&
+    (!pixels||pixels[(w*h)>>1]>.4))return current
+ const close=foreground(detail,w,h)
+ const near=close?{status:'search'}:detect(predict(detail,w,h))
+ const peek=matchShirt(near,detail,w,h,color,close,closeScale,closeHeight)
+ if(current.matched&&peek.matched&&Math.abs(current.x-peek.x)>(current.width+peek.width)*.59)return {status:'multiple'}
+ return peek.status==='multiple'||peek.matched?peek:current
+}
+
 async function load(name){
  const [graph,weights]=await Promise.all([fetch('/'+name+'.json'),fetch('/'+name+'.bin')])
  if(!graph.ok||!weights.ok)throw Error('Camera model unavailable')
@@ -72,10 +106,11 @@ async function init(){
   try{predict=await load('pose75')}
   catch{predict=await load('posenet');compact=true}
  }
- self.onmessage=({data:{rgba,w,h,seq}})=>{
+ self.onmessage=({data})=>{
+  const {seq}=data
   try{
    const start=performance.now()
-   const pose=visible(detect(predict(rgba,w,h)),rgba,w,h)
+   const pose=observe(data,predict)
    const elapsed=performance.now()-start
    slow=elapsed>210?slow+1:0
    postMessage({seq,pose,compact},pose.mask?[pose.mask.buffer]:[])

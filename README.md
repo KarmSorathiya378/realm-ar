@@ -15,16 +15,20 @@ Your surroundings are the play space. Hold your phone in landscape for a 60-seco
 ## Play
 
 - **Solo practice → Plates** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 30 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
-- **Solo practice → Friend** is a one-phone, 60-second drill with a consenting friend. Turn the phone to aim at the green corners. Each tag earns 100 points. There is no room, second phone or QR code required. The two practice modes have separate high scores.
+- **Solo practice → Friend** is a one-phone, 60-second drill with a consenting friend. Center the dot on a plain area of your friend’s shirt, tap **Confirm**, then aim at the matching fabric inside the green corners. Each tag earns 100 points. There is no room, second phone or QR code required. The two practice modes have separate high scores.
 - **[Camera check](https://realm-ar.vercel.app/?check=1)** previews body detection on your phone. Allow camera access and hold the phone in landscape. Green corners and a label indicate a confirmed player. Partial View means only part of the person was recognized. Tap × to stop the camera and return home.
-- **Live duel** takes two consenting players in the same clear space. Create a room, copy the invite link or share the six-character room code, then enable both cameras. The host starts the match. Live Duel includes respawns. Last Standing gives each player one life. The name and health bar follow your friend's upper body.
+- **Live duel** takes two consenting players in the same clear space. Create a room, copy the invite link or share the six-character room code, then enable both cameras. Center the dot on the other player’s shirt while their upper body is visible. Check the displayed name and tap **Confirm** on each phone. Use **Rescan** if necessary. The host taps **Start match** after both confirmations. Live Duel includes respawns. Last Standing gives each player one life. The name and health bar follow your friend's upper body.
 - Choose the **R7 rifle** for the tube sight or the **V9 SMG** for faster bursts. The game remembers your selection for the next match. Both players can choose independently.
 - Hold either **Fire** button in Auto. Tap the bottom weapon strip to switch between Auto and Single. Tap the sight above right Fire to toggle aiming, or hold and release it for a quick look. The circular arrow reloads early. An empty magazine triggers a longer reload. The shield is available in multiplayer.
 - Keyboard controls are Space to fire, B to change fire mode, Q for sights, R to reload and S for shield.
 
 See the [research, timing comparison and test procedure](live/HANDLING.md).
 
-Only keep your friend in frame. The game maps one detected player to the other seat and cannot verify identity. Detection may miss bystanders or mistake something else for a person. A visible upper body is easiest to detect. Smaller regions such as shoulders, part of a face or an arm can register, depending on lighting, device support and how much is visible. You can keep firing while the camera looks for a player. Shots use ammo but cannot score without a fresh, unambiguous player in view. If tracking stalls, REALM restarts it automatically. Tap the retry message if it still needs help. Camera frames stay on the device. See [model details](live/MODEL.md).
+Choose a clear, private play area and distinct shirt colors. Keep others out of play. Each phone samples clothing for this round only. A differently dressed person should be rejected even if they are alone in the image. This is a visual estimate. Similar outfits, lighting changes, very small exposures and reflections can still cause false or missed hits.
+
+You can fire while the camera looks for your friend. Shots use ammo. Only a fresh match at the reticle can score. After cover, show some of the sampled fabric. A face, hand or the last known position alone is insufficient. The tracker retries automatically if it stalls. Camera frames and shirt colors stay on the device. Camera check previews the raw person detector without pairing. Use **Solo practice → Friend** to test matching.
+
+See [research, implementation plan and field checks](live/PLAYER-MATCHING.md) and [model details](live/MODEL.md).
 
 ## Camera and rendering
 

@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node live/build.mjs",
     "dev": "node live/dev.mjs",
-    "test": "node live/tests/pose.mjs && node live/tests/camera.mjs && node live/tests/weapons.mjs && node live/tests/rules.mjs && node live/tests/range.mjs && node live/tests/rooms.mjs",
+    "test": "node live/tests/pose.mjs && node live/tests/shirt.mjs && node live/tests/camera.mjs && node live/tests/weapons.mjs && node live/tests/rules.mjs && node live/tests/range.mjs && node live/tests/rooms.mjs",
     "legacy:build": "bash scripts/build.sh",
     "legacy:dev": "node scripts/dev.mjs",
     "legacy:test": "node --test test",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as L from '../src/logic.js'
-for(const mode of ['duel','tags','royale']){
+for(const mode of ['duel','royale']){
  let s=L.setup([])
  const play=(id,op,t,extra={},ok=true)=>{
   const a={op,t,...extra},before=JSON.stringify(s)
@@ -8,7 +8,7 @@ for(const mode of ['duel','tags','royale']){
   if(ok){const next=L.applyAction(s,id,a);assert.equal(JSON.stringify(s),before);s=next}
  }
  play('a','create',1,{mode});play('b','join',2)
- play('a','start',4,{},false)
+ play('c','join',3,{},false);play('a','start',4,{},false)
  play('a','ready',5);play('b','ready',6)
  play('b','start',7,{},false);play('a','start',8)
  play('b','shield',3450,{seq:1})
@@ -21,18 +21,4 @@ for(const mode of ['duel','tags','royale']){
  play('a','tick',11000)
  if(!s.done)assert.equal(s.players[1].hp,100)
  console.log(mode,'OK')
-}
-{
- let s=L.setup(['a','b'])
- function play(key,op,t,extra={}){
-  const a={op,t,...extra}
-  assert.ok(L.validateAction(s,key,a).ok)
-  s=L.applyAction(s,key,a)
- }
- play('a','ready',1);play('b','ready',2);play('a','start',10)
- play('a','step',3400,{seq:1,target:1})
- play('a','step',4400,{seq:2,target:0})
- assert.equal(L.viewFor(s,'b').players[0].x,.4)
- assert.equal(L.validateAction(s,'a',{op:'step',target:2,seq:3,t:4700}).ok,false)
- console.log('Server-side movement limits OK')
 }

@@ -1,4 +1,5 @@
-// PoseNet MobileNet V1 0.50, stride 16. NHWC, SAME padding, 16-bit weights.
+import {partial,onPart} from './visible.js'
+// PoseNet MobileNet V1 0.75 / 0.50, stride 16. NHWC, SAME padding, 16-bit weights.
 // The detector runs inside a dedicated worker. It has no identity model.
 export function network(graph, bytes) {
  const data=new DataView(bytes), layers={}
@@ -13,8 +14,12 @@ export function network(graph, bytes) {
   else layer.weights=arr
  }
  if(ptr!==bytes.byteLength)throw Error('Incomplete model')
- const kernel=fastKernel()
- let address=4*1024*1024
+ // Two activation buffers followed by the unpacked weights. Size the
+ // buffers for the widest layer (first pointwise, half resolution).
+ const channels=layers.Conv2d_0.bias.length
+ const stride=3*1024*1024
+ const kernel=fastKernel(Math.ceil((2*stride+ptr*2)/65536))
+ let address=2*stride
  if(kernel)for(const l of Object.values(layers))for(const k of ['weights','bias']){
   const f=new Float32Array(kernel.m.buffer,address,l[k].length)
   f.set(l[k]);address+=f.byteLength;l[k]=f
@@ -65,14 +70,16 @@ export function network(graph, bytes) {
  }
  return function predict(pixels,W,H){
   if((W-1)%16||(H-1)%16||pixels.length!==W*H*4)throw Error('Bad input')
-  const limit=W*H*10
-  if(pools[0].length<limit)for(let i=0;i<2;i++)pools[i]=kernel&&limit<=524288?new Float32Array(kernel.m.buffer,i*2097152,limit):new Float32Array(limit)
+  const limit=((W+1)>>1)*((H+1)>>1)*channels*2
+  if(pools[0].length<limit)for(let i=0;i<2;i++){
+   pools[i]=kernel&&limit*4<=stride?new Float32Array(kernel.m.buffer,i*stride,limit):new Float32Array(limit)
+  }
   const [a,b]=pools
   for(let i=0,j=0;i<pixels.length;i+=4){
    a[j++]=pixels[i]/127.5-1;a[j++]=pixels[i+1]/127.5-1;a[j++]=pixels[i+2]/127.5-1
   }
   spatial(a,b,W,H,3,2,layers.Conv2d_0,true)
-  let w=(W+1)>>1,h=(H+1)>>1,c=16
+  let w=(W+1)>>1,h=(H+1)>>1,c=channels
   for(let i=1;i<=13;i++){
    const name='Conv2d_'+i
    const stride=i===2||i===4||i===6?2:1
@@ -106,40 +113,70 @@ function decode(heat,offset,w,h,W,H){
  return joints
 }
 
-// Reject ambiguous scenes before combining left and right points from the heatmaps.
+// Build coherent torsos before counting people. One shoulder can produce
+// several local peaks, especially with a phone held in front of the chest.
 export function detect(j){
- const one=k=>j[k][0]
- for(const k of [0,1,2,5,6,11,12]){
-  const p=one(k)
-  if(p&&j[k].some(q=>q.s>.33&&Math.hypot(q.x-p.x,q.y-p.y)>.135))return {status:'multiple'}
+ const peak=k=>j[k].filter(p=>p.s>=.18&&p.x>=0&&p.x<=1&&p.y>=0&&p.y<=1).slice(0,5)
+ const ls=peak(5),rs=peak(6),lh=peak(11),rh=peak(12)
+ const faces=[0,1,2,3,4].flatMap(peak)
+ const candidates=[]
+ for(const l of ls)for(const r of rs){
+  const x=(l.x+r.x)/2,y=(l.y+r.y)/2
+  const span=Math.abs(l.x-r.x)
+  if(span>.60||Math.abs(l.y-r.y)>Math.min(.18,.075+span)||x<.015||x>.985)continue
+  const nearHip=p=>p.s>=.21&&p.y>y+.07&&p.y-y<.66&&Math.abs(p.x-x)<Math.max(.055,span*.92)
+  const hips=[lh.find(nearHip),rh.find(nearHip)].filter(Boolean)
+  if(hips.length===2&&Math.abs(hips[0].y-hips[1].y)>.16)continue
+  const face=faces.find(p=>p.s>.41&&p.y<y-.018&&y-p.y<.38&&Math.abs(p.x-x)<Math.max(.055,span*.79))
+  const avg=points=>points.reduce((n,p)=>n+p.s,0)/points.length
+  const strength=(l.s+r.s)*.5
+  // Cropped players fall through to the visible-region detector.
+  if(!hips.length)continue
+  if(strength<.34&&!(hips.length===2&&avg(hips)>.32&&strength>=.24))continue
+  if(Math.min(l.s,r.s)<.27&&!(hips.length===2&&avg(hips)>.28))continue
+  const lower=hips.reduce((s,p)=>s+p.y,0)/hips.length
+  const height=lower-y
+  if(height<.075||span>height*1.45+.015)continue
+  // In profile the shoulder points can nearly coincide. Require both
+  // hips or an independent face landmark to support the side view.
+  if(span<.025&&!(height>.11&&(hips.length===2||face)))continue
+  const width=Math.max(span,height*.31)
+  const hipX=hips.length===2?(hips[0].x+hips[1].x)/2:x
+  if(Math.abs(hipX-x)>width*.92)continue
+  const hipWidth=hips.length===2?Math.min(width*1.08,Math.max(.68*width,Math.abs(hips[0].x-hips[1].x))):.84*width
+  const quality=strength+avg(hips)*.65+(face?.s||0)*.20
+  candidates.push({l,r,quality,hips,face,x,y,width,hipX,hipWidth,bottom:Math.min(.995,lower)})
  }
- const shoulder=[one(5),one(6)],hip=[one(11),one(12)]
- if(shoulder.some(p=>!p||p.s<.36))return {status:'search'}
- const [l,r]=shoulder, x=(l.x+r.x)/2,y=(l.y+r.y)/2
- const width=Math.abs(l.x-r.x)
- if(width>.6||Math.abs(l.y-r.y)>.16||width<.025)return {status:'search'}
- const hips=hip.filter(q=>q&&q.s>.22&&q.y>y+.055&&Math.abs(q.x-x)<Math.max(.095,width))
- const face=j.slice(0,5).some(a=>a[0]?.s>.45&&a[0].y<y&&Math.abs(a[0].x-x)<Math.max(.08,width))
- if(!hips.length&&!(face&&y>.32&&width>.095&&Math.min(l.s,r.s)>.62))return {status:'search'}
- const lower=hips.length?hips.reduce((s,p)=>s+p.y,0)/hips.length:y+width*2.35
- if(lower-y>.62||lower-y<.075||x<.015||x>.985)return {status:'search'}
- const breadth=Math.max(width,(lower-y)*.33)
- const hipX=hips.length===2?(hips[0].x+hips[1].x)/2:x
- const hipWidth=hips.length===2?Math.min(breadth*1.08,Math.max(.68*breadth,Math.abs(hips[0].x-hips[1].x))):.84*breadth
- // A paired wrist estimate is optional and used only for the other player's
- // brief muzzle effect. It never affects acquisition, aim or scoring.
- const a=one(9),b=one(10)
+ // A pair of separated, supported face clusters can signal a second
+ // person even when neither player's torso is entirely visible.
+ const noses=peak(0).filter(n=>n.s>.5&&[1,2,3,4].some(k=>peak(k).some(p=>p.s>.5&&Math.hypot(p.x-n.x,p.y-n.y)<.075)))
+ if(noses.some(n=>Math.abs(n.x-noses[0].x)>.17))return {status:'multiple'}
+ const best=candidates.sort((a,b)=>b.quality-a.quality)[0]
+ if(!best)return partial(j)
+ const {x,y,width,hipX,hipWidth,bottom}=best
+ // Never pair the shoulders of separate people. A second supported
+ // torso, or a strong isolated shoulder beside the first, blocks play.
+ for(const other of candidates){
+  if(other.l===best.l||other.r===best.r)continue
+  if(Math.abs(other.x-x)>Math.max(.075,(width+other.width)*.46)&&
+     (other.hips.some(p=>!best.hips.includes(p))||other.face&&other.face!==best.face)){
+   return {status:'multiple'}
+  }
+ }
+ const extra=[...ls,...rs].some(p=>p.s>.64&&Math.abs(p.x-x)>Math.max(.15,width*.94)&&Math.abs(p.y-y)<.135)
+ if(extra)return {status:'multiple'}
+ const nearHand=p=>p.s>.48&&Math.abs(p.x-x)<width*1.05&&p.y>y-(bottom-y)*.28&&p.y<bottom
+ const a=peak(9).find(nearHand),b=peak(10).find(nearHand)
  let hands=null
- if(a?.s>.48&&b?.s>.48&&Math.abs(a.x-b.x)<breadth*.9&&
-    Math.abs(a.y-b.y)<(lower-y)*.35&&Math.abs((a.x+b.x)/2-x)<breadth*.86){
-  const cy=(a.y+b.y)/2
-  if(cy>y-(lower-y)*.28&&cy<lower)hands={x:(a.x+b.x)/2,y:cy}
+ if(a&&b&&Math.abs(a.x-b.x)<width*.9&&Math.abs(a.y-b.y)<(bottom-y)*.35){
+  hands={x:(a.x+b.x)/2,y:(a.y+b.y)/2}
  }
- return {status:'single',x,y,width:breadth,hipX,hipWidth,bottom:Math.min(.995,lower),hands}
+ return {status:'single',x,y,width,hipX,hipWidth,bottom,hands}
 }
 
 // Interpolate along the visible torso when a player leans sideways.
 export function onTorso(p,x,y){
+ if(p.partial)return onPart(p,x,y)
  if(y<p.y||y>p.bottom||p.bottom<=p.y)return false
  const f=(y-p.y)/(p.bottom-p.y)
  const center=p.x+(p.hipX-p.x)*f
@@ -148,7 +185,7 @@ export function onTorso(p,x,y){
 }
 // Build a small self-contained WebAssembly SIMD matrix kernel, falling back to JS.
 // Arguments: input, output, weights, bias, pixels, input stride, output stride (bytes).
-function fastKernel(){
+function fastKernel(pages){
  try{
   const uint=n=>n<128?[n]:[128|(n&127),...uint(n>>>7)]
   const chunk=(kind,data)=>[kind,...uint(data.length),...data]
@@ -169,7 +206,7 @@ function fastKernel(){
     ...sum(0,5),...set(0),...sum(1,6),...set(1),...increment(4,127),...get(4),13,0,11,11]
   const bytes=new Uint8Array([0,97,115,109,1,0,0,0,
     ...chunk(1,[1,96,7,127,127,127,127,127,127,127,0]),...chunk(3,[1,0]),
-    ...chunk(5,[1,0,...uint(112)]),...chunk(7,[2,1,109,2,0,1,102,0,0]),
+    ...chunk(5,[1,0,...uint(pages)]),...chunk(7,[2,1,109,2,0,1,102,0,0]),
     ...chunk(10,[1,...uint(code.length),...code])])
   return new WebAssembly.Instance(new WebAssembly.Module(bytes)).exports
  }catch{return null}

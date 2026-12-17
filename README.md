@@ -14,8 +14,9 @@ Your surroundings are the play space. Hold your phone in landscape for a 60-seco
 
 ## Play
 
-- **Solo practice** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 30 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
-- **Camera check** previews body detection on the device. Tap × to stop the camera and return home.
+- **Solo practice → Plates** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 30 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
+- **Solo practice → Friend** is a one-phone, 60-second drill with a consenting friend. Turn the phone to aim at the green corners. Each tag earns 100 points. There is no room, second phone or QR code required. The two practice modes have separate high scores.
+- **[Camera check](https://realm-ar.vercel.app/?check=1)** previews body detection on your phone. Allow camera access and hold the phone in landscape. Green corners and a label indicate a confirmed player. Partial View means only part of the person was recognized. Tap × to stop the camera and return home.
 - **Live duel** takes two consenting players in the same clear space. Create a room, copy the invite link or share the six-character room code, then enable both cameras. The host starts the match. Live Duel includes respawns. Last Standing gives each player one life. The name and health bar follow your friend's upper body.
 - Choose the **R7 rifle** for the tube sight or the **V9 SMG** for faster bursts. The game remembers your selection for the next match. Both players can choose independently.
 - Hold either **Fire** button in Auto. Tap the bottom weapon strip to switch between Auto and Single. Tap the sight above right Fire to toggle aiming, or hold and release it for a quick look. The circular arrow reloads early. An empty magazine triggers a longer reload. The shield is available in multiplayer.
@@ -23,7 +24,7 @@ Your surroundings are the play space. Hold your phone in landscape for a 60-seco
 
 See the [research, timing comparison and test procedure](live/HANDLING.md).
 
-Only keep your friend in frame. The camera maps one detected upper body to the other seat and cannot verify anyone's identity. The detector can miss bystanders, occlusion or partial poses. Keep shoulders and hips visible. Camera frames stay on the device. See [model details](live/MODEL.md).
+Only keep your friend in frame. The game maps one detected player to the other seat and cannot verify identity. Detection may miss bystanders or mistake something else for a person. A visible upper body is easiest to detect. Smaller regions such as shoulders, part of a face or an arm can register, depending on lighting, device support and how much is visible. Tracking pauses when the scene is uncertain. Camera frames stay on the device. See [model details](live/MODEL.md).
 
 ## Camera and rendering
 

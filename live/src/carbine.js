@@ -20,7 +20,7 @@ function tubeSight(g,m){
  add(scope,new T.LatheGeometry(profile,56),m.graphite,0,0,0).rotation.x=Math.PI/2
  const ring=(z,r,d,mat)=>add(scope,new T.TorusGeometry(r,d,6,56),mat,0,0,z)
  ring(.051,.049,.0015,m.frame);ring(.049,.0416,.001,m.steel)
- ring(.043,.052,.0013,m.black);ring(.034,.047,.002,m.bronze)
+ ring(.043,.052,.0013,m.black);ring(.034,.047,.0023,m.ember)
  ring(-.042,.047,.002,m.black);ring(-.03,.047,.0015,m.frame)
  for(let i=0;i<4;i++)ring(-.016+i*.009,.041,.00085,m.black)
  for(let j=0;j<40;j++){
@@ -47,11 +47,13 @@ function tubeSight(g,m){
    box(knob,m.dark,.017*Math.sin(a),.056,.017*Math.cos(a),.002,.009,.002,0).rotation.y=a
   }
  }
+ for(let i=-1;i<=1;i++)box(scope,i?m.paint:m.ember,i*.008,.046,.054,.003,.004,.001,0)
  label(scope,'R 7    /    1 ×',0,-.056,.057,.049,.008)
 }
 
 export function carbine(root,m,compact=false){
- if(compact)m={...m,bronze:m.graphite,sand:m.dark}
+ if(compact)m={...m,bronze:m.blue,sand:m.dark}
+ const accent=compact?m.ice:m.ember
 
  const g=group(root),mag=group(root),bolt=group(root),port=group(root,.039,.014,.032)
  // Anodized receiver, recessed bolt channel and a telescoping cheek rest.
@@ -79,6 +81,10 @@ export function carbine(root,m,compact=false){
   box(g,m.bronze,s*.038,-.031,-.044,.006,.047,.104,.003)
   box(g,m.dark,s*.038,-.023,.087,.005,.03,.057)
   box(g,m.steel,s*.04,.022,.034,.003,.002,.156,0)
+  for(let n=0;n<3;n++){
+   box(g,n===2?m.steel:accent,s*.041,.01,.092+.011*n,.002,.021,.006,0).rotation.x=-.44
+  }
+  box(g,accent,s*.033,.045,.028,.002,.003,.149,0)
   for(let z of [-.114,-.076,.12])screw(g,m,s*.038,-.014,z,s)
   for(let j=0;j<5;j++)box(g,m.graphite,s*.038,.013,-.076-j*.009,.002,.021,.004,0).rotation.x=-.37
   box(g,m.black,s*.037,.018,.149,.048,.015,.029,.004)
@@ -164,6 +170,7 @@ export function carbine(root,m,compact=false){
  for(const s of [-1,1]){
   box(sight,m.graphite,s*.038,.057,0,.013,.067,.049,.004)
   box(sight,m.black,s*.038,.055,.024,.011,.058,.006)
+  box(sight,accent,s*.038,.035,.027,.008,.014,.002,0)
   box(sight,m.steel,s*.033,.056,.027,.001,.051,.002,0)
   box(sight,m.graphite,s*.03,.089,0,.013,.031,.049,.003).rotation.z=s*.78
   screw(sight,m,s*.043,.017,.031,s)

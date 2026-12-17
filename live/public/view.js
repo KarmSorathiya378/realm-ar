@@ -125,11 +125,11 @@ export function rig(canvas){
   const cycle=ramp(dt,0,compact?12:16)-ramp(dt,compact?14:18,compact?49:63)
   const lift=Math.sin(t*.0022)*.0027*(1-ads)
   const hip=1-ads
-  root.position.set(mix(compact ? .149 : .183,0,ads)+.011*sway*hip-.013*tilt+lateral*.47,
-   mix(compact?-.176:-.192,-.133,ads)+lift+.005*kick*hip+.006*pitch*hip+.118*tilt+.009*release+climb*.45,
-   mix(compact?-.484:-.526,compact?-.465:-.441,ads)+(.038-.018*ads)*kick-.083*tilt)
-  root.rotation.set((.148+.013*pitch)*hip+(.071-.052*ads)*kick+.094*tilt+.48*climb,
-   (compact ? .231 : .264)*hip+.65*tilt-.5*lateral+.007*kick,
+  root.position.set(mix(compact ? .164 : .202,0,ads)+.011*sway*hip-.013*tilt+lateral*.47,
+   mix(compact?-.202:-.218,-.133,ads)+lift+.005*kick*hip+.006*pitch*hip+.118*tilt+.009*release+climb*.45,
+   mix(compact?-.509:-.55,compact?-.465:-.441,ads)+(.038-.018*ads)*kick-.083*tilt)
+  root.rotation.set((.164+.013*pitch)*hip+(.071-.052*ads)*kick+.094*tilt+.48*climb,
+   (compact ? .245 : .279)*hip+.65*tilt-.5*lateral+.007*kick,
    -.036*hip-1.08*tilt+sway*.045*hip+roll-.023*kick,'YXZ')
   // Bring the support hand around the well, withdraw and replace the magazine,
   // then lift the thumb to release the action and return to the front grip.

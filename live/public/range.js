@@ -1,7 +1,7 @@
 import {profile,advance,eligible,reloadTime} from './weapons.js'
 // Coordinates use viewport height so aim and target size match on different phones.
 const clamp = (x, min, max) => Math.max(min, Math.min(max, x))
-export function range(start, random = Math.random, weapon = "r7") {
+export function range(start, random = Math.random, weapon = "r7", friend = false) {
  const gun=profile(weapon)
  const state = {
   start, end: start + 60000, hits: 0, shots: 0, score: 0, streak: 0, best: 0,
@@ -21,7 +21,7 @@ export function range(start, random = Math.random, weapon = "r7") {
  }
  function tick(t) {
   if(state.reload && t >= state.reload){state.ammo = gun.capacity; state.reload = 0}
-  if(t < born || t >= state.end)return null
+  if(friend || t < born || t >= state.end)return null
   const progress = (t-start)/60000, age = t-born
   if(age > 4800 - progress*1800){state.streak=0;next(t);return null}
   const a = phase + age*(.001 + .0018*progress)
@@ -35,11 +35,18 @@ export function range(start, random = Math.random, weapon = "r7") {
   state.reload=t+reloadTime(gun,state.ammo)
   return true
  }
- function fire(t,offset={x:0,y:0}) {
+ function fire(t,offset={x:0,y:0},onPlayer) {
+  if(friend&&typeof onPlayer!=='boolean')return null
   const target=tick(t)
   if(t<start||t>=state.end||!eligible(state,t,gun.interval)||state.reload||!state.ammo)return null
   advance(state,t,gun.interval);state.shots++;state.ammo--
   if(!state.ammo)reload(t)
+  if(friend){
+   if(!onPlayer){state.streak=0;return {points:0}}
+   state.hits++;state.streak++;state.best=Math.max(state.best,state.streak)
+   state.score+=100
+   return {points:100}
+  }
   // A plate falling should never interrupt the fire clock.
   if(!target)return {points:0}
   const distance=Math.hypot(target.dx-offset.x,target.dy-offset.y)
@@ -61,7 +68,7 @@ export function range(start, random = Math.random, weapon = "r7") {
   if(!lastHit||t<lastHit.t||t>=lastHit.t+225)return null
   return {dx:lastHit.x-state.aimX,dy:lastHit.y-state.aimY,r:lastHit.r,fall:(t-lastHit.t)/225}
  }
- return {state,aim,tick,reload,fire,shift,falling}
+ return {state,friend,aim,tick,reload,fire,shift,falling}
 }
 
 export function drawPlate(ctx,target,w,h,mesh=false) {

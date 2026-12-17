@@ -1,12 +1,60 @@
 import {network,detect} from './pose.mjs'
-async function init(){
- const [graph,weights]=await Promise.all([fetch('/posenet.json'),fetch('/posenet.bin')])
+
+import {FilesetResolver,ImageSegmenter} from '@mediapipe/tasks-vision'
+import {silhouette} from './visible.js'
+
+// Load the optional segmentation pass in the background. The pose path
+// remains available on browsers without worker WebGL, or on slow networks.
+let segmenter
+async function prepareMask(){
+ if(typeof OffscreenCanvas==='undefined')return
+ const files=await FilesetResolver.forVisionTasks(location.origin)
+ segmenter=await ImageSegmenter.createFromOptions(files,{
+  baseOptions:{modelAssetPath:'/segment.tflite',delegate:'CPU'},
+  outputCategoryMask:false,outputConfidenceMasks:true
+ })
+}
+function visible(pose,rgba,w,h){
+ if(!segmenter||pose.status==='multiple'||pose.status==='single'&&!pose.partial)return pose
+ let result
+ try{
+  result=segmenter.segment(new ImageData(rgba,w,h))
+  const mask=result.confidenceMasks[0]
+  const body=silhouette(mask.getAsFloat32Array(),mask.width,mask.height)
+  if(body.status==='single'&&pose.partial&&Math.abs(body.x-pose.x)>.10+(body.width+pose.width)*.59){
+   return {status:'multiple'}
+  }
+  if(body.status!=='search')return body
+ }catch{segmenter=null}
+ finally{result?.close()}
+ return pose
+}
+async function load(name){
+ const [graph,weights]=await Promise.all([fetch('/'+name+'.json'),fetch('/'+name+'.bin')])
  if(!graph.ok||!weights.ok)throw Error('Camera model unavailable')
- const predict=network(await graph.json(),await weights.arrayBuffer())
+ return network(await graph.json(),await weights.arrayBuffer())
+}
+
+async function init(){
+ let predict,compact=false,slow=0,switching=false
+ // Keep the original small model for low-memory devices and interrupted
+ // downloads. Neither network needs WebGL or a remote inference service.
+ try{predict=await load('pose75')}
+ catch{predict=await load('posenet');compact=true}
  self.onmessage=({data:{rgba,w,h,seq}})=>{
-  try{postMessage({seq,pose:detect(predict(rgba,w,h))})}
-  catch{postMessage({error:true})}
+  try{
+   const start=performance.now()
+   const pose=visible(detect(predict(rgba,w,h)),rgba,w,h)
+   const elapsed=performance.now()-start
+   slow=elapsed>210?slow+1:0
+   postMessage({seq,pose,compact},pose.mask?[pose.mask.buffer]:[])
+   if(!compact&&!switching&&slow>=3){
+    switching=true
+    load('posenet').then(next=>{predict=next;compact=true}).catch(()=>{})
+   }
+  }catch{postMessage({error:true})}
  }
  postMessage({ready:true})
+ prepareMask().catch(()=>{})
 }
 init().catch(()=>postMessage({error:true}))

@@ -1,9 +1,21 @@
-# On-device tracking
+# On-device player tracking
 
-The shipped model is TensorFlow PoseNet MobileNet V1 0.50, stride 16, with two-byte weight quantization. The original [graph](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/050/model-stride16.json) and [weights](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/050/group1-shard1of1.bin) are served locally under public/posenet.json and public/posenet.bin. See the [TensorFlow PoseNet project](https://github.com/tensorflow/tfjs-models/tree/master/pose-detection/src/posenet) and [Apache 2.0 license](LICENSE-posenet.txt).
+REALM runs the detector in a browser worker using the visible crop of the camera. Camera frames, landmarks and segmentation masks stay on the phone. The game uses no identity recognition. In a two-player room, one confirmed person represents the other seat. A client reports hits to the server and can spoof them.
 
-The custom pose worker reads the manifest and weights, computes landmark heatmaps and offsets and estimates the torso. It uses WebAssembly SIMD when supported and falls back to JavaScript. It only receives the visible crop of the video. It has no face recognition or identity matching.
+## How it works
 
-This is a two-player game. One visible pose is mapped to the other player in the room. Multiple separated landmark peaks pause play, but detection can miss an additional person, a partial body or an occlusion. A photograph or screen can also trigger detection. Keep other people and screens out of view. Preview the scene in Camera check before starting. No images, landmarks or audio are sent to the room server. Hit reports are computed locally and can be spoofed.
+1. PoseNet estimates landmarks. A paired set of shoulders and plausible hips gives a torso. Local peaks are grouped before checking for a second person so duplicate peaks on one moving body do not automatically count as two players.
+2. With a torso partly outside the frame or behind cover, the detector can use a cluster of face points, supported shoulders, or connected joints. A single isolated landmark is insufficient. The optional landscape segmentation pass starts in the background on compatible browsers. It can supply a person mask when there is no reliable torso. It is skipped for a confident torso or a multi-person result. If unavailable, landmark tracking continues.
+3. Standard poses require two consistent observations. Partial regions require three for new acquisition. Strong evidence of multiple people pauses tracking for at least 650 ms. A lost or expired observation cannot score. A new camera crop, app switch or pause resets confirmation.
+4. In Camera check, the green corners show the estimated region. In Friend practice and multiplayer, the reticle checks the same current observation on every shot. Mask hits use the foreground pixels, limb hits use the connected joints and torso hits use a tapered shape. These estimates cannot recover depth or guarantee correct occlusion. Small fragments, poor lighting, fast motion, screens, photos and nearby bystanders may cause missed or false detections. Only play with one consenting friend in view.
 
-Run `node tests/pose.mjs` and `node tests/rules.mjs` from this folder.
+## Models
+
+- TensorFlow PoseNet MobileNet V1 0.75, stride 16, two-byte quantized [graph](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/075/model-stride16.json) and [weights](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/075/group1-shard1of1.bin), stored as pose75.json and pose75.bin.
+- The original 0.50 [graph](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/050/model-stride16.json) and [weights](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/050/group1-shard1of1.bin) are served as posenet.json and posenet.bin. The worker switches to them after repeated slow predictions or if the larger model fails to load. The matrix kernel uses WebAssembly SIMD when available, with a JavaScript fallback.
+- Google [MediaPipe Selfie Segmenter landscape](https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite) is stored as segment.tflite. The build bundles the pinned MediaPipe Tasks Vision runtime and serves its WebAssembly files locally. The runtime loads one of the two WASM variants depending on browser support. This adds a download on the first tracked session. Plates mode does not load the detector.
+- [PoseNet source](https://github.com/tensorflow/tfjs-models/tree/master/pose-detection/src/posenet), [MediaPipe source](https://github.com/google-ai-edge/mediapipe) and the [Apache 2.0 license](LICENSE-posenet.txt).
+
+## Checks
+
+Run `npm test` and `npm run build` from the repository root. Test in landscape using Camera check. Move sideways, duck behind a door, step out, then move fully out of view. Confirm that the marker disappears and the game stops counting hits. Verify the warning with a second visible person. Repeat in Friend practice and a two-phone room. Test on the actual phones because inference speed and lighting vary.

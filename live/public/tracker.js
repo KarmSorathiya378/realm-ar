@@ -11,16 +11,17 @@ export function filterPose(){
   }
   const stable=previous&&t-stamp<740&&Math.abs(p.x-previous.x)<.21&&Math.abs(p.y-previous.y)<.23
   seen=stable?seen+1:1
-  if(stable)for(const k of ['x','y','width','bottom','hipX','hipWidth'])if(Number.isFinite(p[k]+previous[k]))p[k]=p[k]*.74+previous[k]*.26
+  if(stable&&!p.partial&&!previous.partial)for(const k of ['x','y','width','bottom','hipX','hipWidth'])if(Number.isFinite(p[k]+previous[k]))p[k]=p[k]*.74+previous[k]*.26
   previous=p;stamp=t
-  return seen>=2?p:{status:'confirm'}
+  return seen>=(p.partial?3:2)?p:{status:'confirm'}
  }
 }
 export function createTracker(){
- const worker=new Worker('/pose-worker.js',{type:'module'})
+ const worker=new Worker('/pose-worker.js')
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
  let status={status:'search'},running=false,started=0,seq=0,previousFrame=-1,version=0
  let process=filterPose(),job=0,ready=false,broken=false,accept,reject
+ let slow=0,reduced=false
  const loaded=new Promise((ok,no)=>{accept=ok;reject=no})
  const timer=setTimeout(fail,22000)
  function fail(){
@@ -34,8 +35,10 @@ export function createTracker(){
   running=false
   if(data.seq!==seq||job!==version)return
   const delay=performance.now()-started
+  slow=delay>260?slow+1:0
+  if(data.compact&&slow>=3)reduced=true
   status=process(delay>650?{status:'slow'}:data.pose,started)
-  status.expires=started+Math.min(730,Math.max(260,delay*2.2+80))
+  status.expires=started+Math.min(730,Math.max(290,delay*2.2+80))
  }
  function clear(){
   version++;status={status:'search'};process=filterPose();previousFrame=-1
@@ -43,12 +46,12 @@ export function createTracker(){
  function sample(video,w,h){
   const t=performance.now()
   if(broken||!ready)return {status:broken?'failed':'search'}
-  if(document.hidden||video.paused||video.readyState<2||!video.videoWidth||video.srcObject?.getVideoTracks()[0]?.readyState!=='live'){
+  if(document.hidden||video.paused||video.readyState<2||!video.videoWidth||video.srcObject?.getVideoTracks()[0]?.readyState!=='live'||video.srcObject.getVideoTracks()[0].muted){
    clear();return {status:'paused'}
   }
   if(running&&t-started>3500){fail();return status}
   if(!running&&t-started>=76&&video.currentTime!==previousFrame){
-   const W=257,H=161
+   const W=reduced?193:257,H=reduced?113:161
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
    try{
     ctx.drawImage(video,...crop(video,w,h),0,0,W,H)
@@ -57,7 +60,9 @@ export function createTracker(){
     worker.postMessage({rgba,w:W,h:H,seq:++seq},[rgba.buffer])
    }catch{fail()}
   }
-  if(status.expires<t){process=filterPose();status={status:'search'}}
+  // Never score a stale frame. Keep the filter's confirmation history
+  // while the next inference is running so slow frames can still confirm.
+  if(status.expires<t)status={status:'search'}
   return status
  }
  return {sample,clear,loaded,stop(){clearTimeout(timer);worker.terminate();canvas.width=0;reject(Error('Stopped'))}}

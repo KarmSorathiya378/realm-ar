@@ -6,10 +6,24 @@ const out=new URL('../dist/',import.meta.url)
 const data=await readFile(new URL('posenet.bin',dir))
 if(createHash('sha256').update(data).digest('hex')!=='ad074e69cd58ec5a5efb209b2ee7061689ab4e1e07c39b13671fe59a6edfb9d3')
  throw Error('PoseNet weights are missing or corrupted')
+for(const [file,hash] of [
+ ['segment.tflite','490e9ea734313e0de10fa0cd9e3c6133e36ea4db2b7a49bde9ef019f72796b8e'],
+ ['pose75.bin','fa9f00dab1468f722f497c06f5c29f60ee3ad9eb1fa81499d0eb16d99290cbd8'],
+ ['pose75.json','38b860de18e6e48ff274477c2b7207ade6f24fa0ca5509319fa01458ca5884d7']
+]){
+ if(createHash('sha256').update(await readFile(new URL(file,dir))).digest('hex')!==hash)
+  throw Error('Missing or damaged tracking model: '+file)
+}
 await rm(out,{recursive:true,force:true})
 await mkdir(out)
-for(const file of ['index.html','icon.svg','client.js','tracker.js','pose-worker.js','pose.mjs','posenet.bin','posenet.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
+for(const file of ['index.html','icon.svg','client.js','tracker.js','visible.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
  await cp(new URL(file,dir),new URL(file,out))
 }
+// Classic worker supports the runtime's importScripts loader on mobile.
+for(const simd of ['','nosimd_'])for(const ext of ['js','wasm']){
+ const name='vision_wasm_'+simd+'internal.'+ext
+ await cp(new URL(import.meta.resolve('@mediapipe/tasks-vision/'+name)),new URL(name,out))
+}
+await build({entryPoints:[new URL("pose-worker.js",dir).pathname],outfile:new URL("pose-worker.js",out).pathname,bundle:true,minify:true,format:"iife",target:"es2020"})
 await build({entryPoints:[new URL("view.js",dir).pathname],outfile:new URL("view.js",out).pathname,bundle:true,minify:true,format:"esm",target:"es2020"})
 console.log('Built REALM into dist/')

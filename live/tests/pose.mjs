@@ -39,3 +39,46 @@ assert.equal(track({...a},1300).status,'single')
 assert.equal(track({...a},2200).status,'confirm')
 assert.equal(track({...a,x:.87},2300).status,'confirm')
 console.log('Pose model, acquisition, motion, loss, ambiguity and recovery OK')
+
+import {silhouette} from '../public/visible.js'
+import {onTorso} from '../public/pose.mjs'
+const full=file('pose75.bin')
+const high=network(JSON.parse(file('pose75.json')),full.buffer.slice(full.byteOffset,full.byteOffset+full.length))
+for(const [w,h] of [[257,161],[193,113]]){
+ assert.equal(detect(high(new Uint8Array(w*h*4),w,h)).status,'search')
+}
+const joints=(...items)=>{
+ const result=Array.from({length:17},()=>[])
+ for(const [k,x,y,s=.91] of items)result[k].push({x,y,s})
+ return result
+}
+const cropped=detect(joints([0,.5,.4],[1,.52,.39],[2,.48,.39],[6,.43,.48]))
+assert.equal(cropped.partial,true)
+assert.ok(onTorso(cropped,.5,.4))
+assert.ok(!onTorso(cropped,.5,.70))
+const side=detect(joints([5,.5,.4],[7,.57,.54],[9,.62,.61]))
+assert.ok(side.partial&&onTorso(side,.57,.54))
+assert.ok(!onTorso(side,.62,.4))
+assert.equal(detect(joints([9,.48,.5])).status,'search')
+const shirt=detect(joints([5,.4,.43],[6,.47,.43],[11,.41,.62],[12,.46,.62],[5,.56,.89,.64]))
+assert.equal(shirt.status,'single')
+const pair=detect(joints([5,.25,.3],[6,.36,.32],[11,.27,.57],[12,.35,.58],[5,.62,.37],[6,.71,.39],[11,.64,.61],[12,.69,.61]))
+assert.equal(pair.status,'multiple')
+const mask=new Float32Array(100*60)
+for(let i=15;i<32;i++)mask.fill(.99,i*100+30,i*100+40)
+mask[20*100+35]=0
+const visible=silhouette(mask,100,60)
+assert.equal(visible.partial,true)
+assert.equal(onTorso(visible,.31,.35),true)
+assert.equal(onTorso(visible,.351,.34),false)
+assert.equal(onTorso(visible,.41,.42),false)
+const phase=filterPose()
+assert.equal(phase(visible,100).status,'confirm')
+assert.equal(phase(visible,210).status,'confirm')
+assert.equal(phase(visible,320).status,'single')
+assert.equal(phase({status:'search'},450).status,'search')
+for(let i=15;i<32;i++)mask.fill(.99,i*100+70,i*100+80)
+assert.equal(silhouette(mask,100,60).status,'multiple')
+assert.equal(silhouette(mask.fill(0),100,60).status,'search')
+assert.equal(silhouette(mask.fill(1),100,60).status,'search')
+console.log('Partial pose, visible pixels, isolated noise, ambiguous frames and loss OK')

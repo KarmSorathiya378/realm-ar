@@ -51,6 +51,7 @@ export function palette(){
  const fabric=(c)=>mat(c,.03,.96,cloth)
  return {
   dark:mat(0x181e22,.52,.53),frame:mat(0x404748,.68,.5),graphite:mat(0x2e3538,.6,.53),steel:mat(0x777e83,.78,.36),
+  ember:mat(0xe86025,.39,.35),ice:mat(0x4cc4be,.45,.31),blue:mat(0x263d50,.58,.43),
   bronze:mat(0x78664d,.52,.52),sand:mat(0xa0927e,.3,.66),brass:mat(0xffbe51,.78,.27),copper:mat(0xc1743d,.72,.3),
   black:mat(0x0d1115,.15,.77),rubber:mat(0x282729,.08,.88,hide),grip:mat(0x504a42,.09,.8,hide),
   leather:mat(0x574432,.08,.88,hide),guard:mat(0x292925,.12,.75,hide),cloth:fabric(0x595a4e),

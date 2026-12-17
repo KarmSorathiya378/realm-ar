@@ -227,3 +227,5 @@ dialog h2{margin-top:0;overflow-wrap:anywhere}
 .loadout.practiceMode button{display:flex;justify-content:center;font-weight:bold}
 .loadout.practiceMode [aria-pressed=false]{border-color:#ffffff36;color:#c7c7c7}
 #practiceHint{min-height:2.6em}
+#game #info:not([hidden]){pointer-events:none}
+#game #info[data-action=retry]:not([hidden]){pointer-events:auto;cursor:pointer}

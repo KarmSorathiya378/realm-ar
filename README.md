@@ -24,7 +24,7 @@ Your surroundings are the play space. Hold your phone in landscape for a 60-seco
 
 See the [research, timing comparison and test procedure](live/HANDLING.md).
 
-Only keep your friend in frame. The game maps one detected player to the other seat and cannot verify identity. Detection may miss bystanders or mistake something else for a person. A visible upper body is easiest to detect. Smaller regions such as shoulders, part of a face or an arm can register, depending on lighting, device support and how much is visible. Tracking pauses when the scene is uncertain. Camera frames stay on the device. See [model details](live/MODEL.md).
+Only keep your friend in frame. The game maps one detected player to the other seat and cannot verify identity. Detection may miss bystanders or mistake something else for a person. A visible upper body is easiest to detect. Smaller regions such as shoulders, part of a face or an arm can register, depending on lighting, device support and how much is visible. You can keep firing while the camera looks for a player. Shots use ammo but cannot score without a fresh, unambiguous player in view. If tracking stalls, REALM restarts it automatically. Tap the retry message if it still needs help. Camera frames stay on the device. See [model details](live/MODEL.md).
 
 ## Camera and rendering
 

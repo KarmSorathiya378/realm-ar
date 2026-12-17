@@ -48,7 +48,9 @@ function visible(pose,rgba,w,h){
    if(closer.status!=='search')body=closer
   }
   if(body.status==='single'&&pose.partial&&Math.abs(body.x-pose.x)>.10+(body.width+pose.width)*.59){
-   return {status:'multiple'}
+   // A disconnected region and an uncertain pose can be different
+   // parts of the same person. Don't claim a second player or a hit.
+   return {status:'search'}
   }
   if(body.status!=='search')return body
  }catch{segmenter=null}
@@ -64,8 +66,12 @@ async function init(){
  let predict,compact=false,slow=0,switching=false
  // Keep the original small model for low-memory devices and interrupted
  // downloads. Neither network needs WebGL or a remote inference service.
- try{predict=await load('pose75')}
- catch{predict=await load('posenet');compact=true}
+ const recovery=new URL(self.location.href).searchParams.has('compact')
+ if(recovery){predict=await load('posenet');compact=true}
+ else{
+  try{predict=await load('pose75')}
+  catch{predict=await load('posenet');compact=true}
+ }
  self.onmessage=({data:{rgba,w,h,seq}})=>{
   try{
    const start=performance.now()
@@ -80,6 +86,6 @@ async function init(){
   }catch{postMessage({error:true})}
  }
  postMessage({ready:true})
- prepareMask().catch(()=>{})
+ if(!recovery)prepareMask().catch(()=>{})
 }
 init().catch(()=>postMessage({error:true}))

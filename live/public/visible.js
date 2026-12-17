@@ -53,7 +53,7 @@ export function silhouette(prob,w,h,scale=1){
  if(!w||!h||size!==prob.length)return {status:'search'}
  const pixels=new Uint8Array(size),queue=new Int32Array(size)
  for(let i=0;i<size;i++)pixels[i]=prob[i]>.78?1:0
- let best=null
+ const regions=[]
  for(let start=0;start<size;start++){
   if(pixels[start]!==1)continue
   let count=0,solid=0,left=w,right=0,top=h,base=0
@@ -75,13 +75,31 @@ export function silhouette(prob,w,h,scale=1){
   }
   if(count<size*.003||solid<count*.45||right-left<4||base-top<5)continue
   if(count>size*.84)return {status:'search'}
-  if(best)return {status:'multiple'}
-  const mask=new Uint8Array(size)
-  for(let k=0;k<count;k++)mask[queue[k]]=1
-  best=region(margin+left/w*scale,margin+top/h*scale,
-   margin+(right+1)/w*scale,margin+(base+1)/h*scale,{mask,w,h,scale})
+  regions.push({left,right,top,base,count,indices:queue.slice(0,count)})
  }
- return best||{status:'search'}
+ if(!regions.length)return {status:'search'}
+ const [main,...rest]=regions.sort((a,b)=>b.count-a.count)
+ let {left,top,right,base}=main
+ const mask=new Uint8Array(size)
+ for(const index of main.indices)mask[index]=1
+ // A phone, an arm or an occlusion can split one silhouette. Reunite
+ // nearby pieces without filling the empty pixels between them. Compare
+ // against the main piece so a chain of specks cannot bridge two people.
+ for(const piece of rest){
+  const dx=Math.max(main.left-piece.right,piece.left-main.right,0)/w
+  const dy=Math.max(main.top-piece.base,piece.top-main.base,0)/h
+  const small=piece.count<main.count*.32
+  const stacked=dx===0&&dy<.052
+  if(!stacked&&!(small&&Math.hypot(dx,dy)<.046)){
+   if(piece.count<main.count*.07&&piece.base-piece.top<h*.11)continue
+   return {status:'multiple'}
+  }
+  for(const index of piece.indices)mask[index]=1
+  left=Math.min(left,piece.left);right=Math.max(right,piece.right)
+  top=Math.min(top,piece.top);base=Math.max(base,piece.base)
+ }
+ return region(margin+left/w*scale,margin+top/h*scale,
+  margin+(right+1)/w*scale,margin+(base+1)/h*scale,{mask,w,h,scale})
 }
 
 export function onPart(p,x,y){

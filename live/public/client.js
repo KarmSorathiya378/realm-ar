@@ -4,7 +4,7 @@ import {onTorso} from './pose.mjs'
 import {effects} from './effects.js'
 import {soundBank} from './sound.js'
 import {range,drawPlate} from './range.js'
-import {createTracker} from './tracker.js';import {rig} from './view.js'
+import {createTracker,canTag} from './tracker.js';import {rig} from './view.js'
 const $=id=>document.getElementById(id)
 const paths={rounds:'M7 18V7L10 2L13 7V18ZM6 21H14M16 9L18 5L20 9V18H16M15 21H21',aim:'M4 9V5h4m8 0h4v4m0 6v4h-4m-8 0H4v-4 M12 7a5 5 0 1 1-.01 0 M12 11v2',cross:'M5 5L19 19M19 5L5 19',pause:'M8 5V19 M16 5V19',arrow:'M4 12h16m-6-6 6 6-6 6',play:'M6 3v18l14-9Z',users:'M11 11a4 4 0 1 0-1 0Z M2 21v-2q0-5 8-5t8 5v2 M17 3q6 4 0 8 M19 15q4 1 3 6',code:'M4 4h16v16H4z M8 12h8 M12 8l4 4-4 4',sound:'M2 9h5l6-5v16l-6-5H2Z M16 8q4 4 0 8 M19 5q7 7 0 14',mute:'M2 9h5l6-5v16l-6-5H2Z M16 9l6 6m0-6-6 6',shield:'M12 2 3 6v7q2 6 9 9 7-3 9-9V6Z',reload:'M21 12a9 9 0 1 1-3-7l3 3 M21 2v6h-6',fire:'M12 4a8 8 0 1 1-.01 0M12 1v6m0 10v6M1 12h6m10 0h6M12 11v2'}
 const icon=id=>'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>'
@@ -460,7 +460,7 @@ function begin(){
  game.classList.toggle('training',!!drill)
  $('resetAim').hidden=!!drill?.friend
  layer.hidden=preview;cam.hidden=false
- $('info').hidden=true
+ trackingState='';$('info').hidden=true
  $('exit').innerHTML=icon(preview?'cross':'pause')
  $('exit').setAttribute('aria-label',preview?'Close camera':'Pause')
  lastHP=100;playing=true;paused=false;held=false;hit=reloadAt=noticeUntil=lastCountdown=0;targets=[];resize()
@@ -535,13 +535,15 @@ function shoot(stamp){
  const sight=ads*ads*(3-2*ads)
  const ray=spray.sample(stamp,sight)
  let kind='miss'
- let onPlayer
- if(!tracker&&!drill)return false
- if(tracker){
+ // The trigger runs at weapon cadence even between observations. Only a
+ // fresh, unambiguous observation can turn this shot into a tag.
+ let onPlayer=false
+ if(!drill||drill.friend){
   const rival=drill?null:room.players.find(q=>q.id!==me.id)
-  const latest=tracker.sample(cam,w,h)
-  if((!drill&&!rival?.hp)||latest.status!=='single'||performance.now()>latest.expires){release();return false}
-  onPlayer=targetFor(latest,rival,ray).inside
+  const latest=tracker?.sample(cam,w,h)
+  if((drill||rival?.hp)&&canTag(latest,performance.now())){
+   onPlayer=targetFor(latest,rival,ray).inside
+  }
   if(!drill){
    const id=send('fire',onPlayer?rival.id:undefined)
    if(!id)return false
@@ -595,7 +597,10 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){sound.stop();scene.reset();if(drill)pauseRange()}
  if(!document.hidden&&stream)cam.play().catch(()=>{})
 })
-$('info').onclick=()=>{if(stream)cam.play().catch(()=>{})}
+$('info').onclick=()=>{
+ if(stream)cam.play().catch(()=>{})
+ tracker?.retry()
+}
 window.addEventListener('keydown',e=>{
  if(!playing||paused||e.repeat)return
  if(e.code==='Escape'){$('exit').click();return}
@@ -616,6 +621,33 @@ function circle(x,y,r,color,width=0){
 function targetFor(a,p,ray){
  return {player:p,inside:onTorso(a,.5+ray.x*h/w,.5+ray.y),expires:a.expires,pan:(a.x-.5)*1.7}
 }
+// Avoid flashing instructions over the camera for a single dropped frame.
+let trackingSince=0,trackingState=''
+function showTracking(status){
+ const info=$('info')
+ if(status!==trackingState){
+  trackingState=status
+  trackingSince=performance.now()
+ }
+ const settling=status==='search'||status==='confirm'||status==='slow'
+ if(status==='single'||(settling&&performance.now()-trackingSince<300)){
+  info.hidden=true
+  return
+ }
+ const text={
+  respawn:'Waiting for respawn',
+  search:preview?'Show one player in the camera':'Looking for player',
+  confirm:'Finding player…',
+  multiple:preview?'Keep one person in view':'Keep one player in view for hits',
+  slow:'Adjusting tracking…',
+  restarting:'Resuming tracking…',
+  paused:'Camera paused · tap to resume',
+  failed:'Tap to restart tracking'
+ }[status]
+ if(info.textContent!==text)info.textContent=text
+ info.dataset.action=status==='paused'||status==='failed'?'retry':''
+ info.hidden=false
+}
 function renderPlayers(t,ray){
  targets=[]
  if(h>w){release();tracker?.clear();return}
@@ -623,14 +655,9 @@ function renderPlayers(t,ray){
  const local=preview||drill?.friend
  const p=local?null:room.players.find(q=>q.id!==me.id)
  const blocked=!local&&(!p||!p.hp)
- const text=blocked?'Waiting for respawn':({search:'Show one player in the camera',confirm:'Confirming player…',multiple:'More than one person · tracking paused',slow:'Tracking is slow · close other apps',paused:'Camera paused · tap to resume',failed:'Tracking stopped · reopen camera'})[a.status]
- if(text){
-  $('info').textContent=text
-  $('info').hidden=false
-  release()
-  return
- }
- $('info').hidden=true
+ const status=blocked?'respawn':canTag(a,performance.now())?'single':a.status==='single'?'search':a.status
+ showTracking(status)
+ if(status!=='single')return
  const x=a.x*w,y=a.y*h,bottom=a.bottom*h
  const tagX=Math.min(w-62,Math.max(62,x))
  const tagY=Math.max(81,y-Math.min(85,(bottom-y)*.6)-10)

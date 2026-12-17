@@ -147,24 +147,25 @@ export function detect(j){
   const quality=strength+avg(hips)*.65+(face?.s||0)*.20
   candidates.push({l,r,quality,hips,face,x,y,width,hipX,hipWidth,bottom:Math.min(.995,lower)})
  }
- // A pair of separated, supported face clusters can signal a second
- // person even when neither player's torso is entirely visible.
- const noses=peak(0).filter(n=>n.s>.5&&[1,2,3,4].some(k=>peak(k).some(p=>p.s>.5&&Math.hypot(p.x-n.x,p.y-n.y)<.075)))
- if(noses.some(n=>Math.abs(n.x-noses[0].x)>.17))return {status:'multiple'}
+ // A second player needs independent evidence. A spare shoulder, a
+ // second peak on a shirt, or two hypotheses sharing a hip are common.
+ const noses=peak(0).filter(n=>n.s>.56&&[1,2,3,4].filter(k=>
+  peak(k).some(p=>p.s>.45&&Math.hypot(p.x-n.x,p.y-n.y)<.075)
+ ).length>=2)
+ const twoFaces=noses.some(n=>Math.abs(n.x-noses[0].x)>.15)
  const best=candidates.sort((a,b)=>b.quality-a.quality)[0]
- if(!best)return partial(j)
+ if(!best)return twoFaces?{status:'multiple'}:partial(j)
  const {x,y,width,hipX,hipWidth,bottom}=best
- // Never pair the shoulders of separate people. A second supported
- // torso, or a strong isolated shoulder beside the first, blocks play.
+ const supported=p=>Math.min(p.l.s,p.r.s)>.32&&
+  (p.hips.some(h=>h.s>.49)||p.hips.length===2&&p.hips.every(h=>h.s>.39))
  for(const other of candidates){
-  if(other.l===best.l||other.r===best.r)continue
-  if(Math.abs(other.x-x)>Math.max(.075,(width+other.width)*.46)&&
-     (other.hips.some(p=>!best.hips.includes(p))||other.face&&other.face!==best.face)){
-   return {status:'multiple'}
-  }
+  if(other.l===best.l||other.r===best.r||other.hips.some(h=>best.hips.includes(h)))continue
+  if(Math.abs(other.x-x)<=Math.max(.075,(width+other.width)*.46))continue
+  if(supported(best)&&supported(other))return {status:'multiple'}
  }
- const extra=[...ls,...rs].some(p=>p.s>.64&&Math.abs(p.x-x)>Math.max(.15,width*.94)&&Math.abs(p.y-y)<.135)
- if(extra)return {status:'multiple'}
+ // Supported faces at different positions are also meaningful when
+ // another player is only partly visible.
+ if(twoFaces)return {status:'multiple'}
  const nearHand=p=>p.s>.48&&Math.abs(p.x-x)<width*1.05&&p.y>y-(bottom-y)*.28&&p.y<bottom
  const a=peak(9).find(nearHand),b=peak(10).find(nearHand)
  let hands=null

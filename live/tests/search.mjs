@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import {components,onPart} from '../public/visible.js'
-import {detailWindow,mergeViews} from '../public/search.js'
+import {detailWindow,mergeViews,detectionScale} from '../public/search.js'
 import {identify,faceShift} from '../public/player.js'
 
+for(const compact of [true,false]){
+ const cycle=Array.from({length:5},(_,i)=>detectionScale(compact,i))
+ assert.equal(new Set(cycle).size,5)
+ assert.ok(cycle.every(size=>size%32===0))
+ assert.equal(detectionScale(compact,5),cycle[0])
+}
 const mask=new Float32Array(256*144)
 function rect(x,y,w,h){
  for(let j=y;j<y+h;j++)mask.fill(1,j*256+x,j*256+x+w)

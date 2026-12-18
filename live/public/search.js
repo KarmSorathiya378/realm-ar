@@ -47,3 +47,10 @@ export function mergeViews(full,detail){
  }
  return faces
 }
+
+// If two detector scales keep returning the same ambiguity, keep
+// trying independent views. Hold a working scale while it succeeds.
+export function detectionScale(compact,pass){
+ const sizes=compact?[256,288,352,320,384]:[320,384,288,352,256]
+ return sizes[pass%sizes.length]
+}

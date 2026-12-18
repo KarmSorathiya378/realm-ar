@@ -1,5 +1,5 @@
 import {components} from './visible.js'
-import {detailWindow,mergeViews} from './search.js'
+import {detailWindow,mergeViews,detectionScale} from './search.js'
 import {followPlayer} from './continuity.js'
 import {choose,identify,visiblePlayer} from './player.js'
 
@@ -110,7 +110,7 @@ export async function loadMatcher(){
   }
   return result
  }
- let detailPass=0,lastVersion,alternate=false
+ let detailPass=0,lastVersion,scalePass=0,misses=0
  return async({rgba,w,h,reference,compact,tilt=0,stage,time,version},foreground)=>{
   let detail,body
   // Segment the very same frame in parallel. Neither an occupied worker
@@ -139,12 +139,12 @@ export async function loadMatcher(){
   }
   const input=tf.tidy(()=>tf.tensor3d(new Uint8Array(rgba.buffer),[h,w,4],'int32').slice([0,0,0],[h,w,3]))
   try{
-   if(lastVersion!==version){detailPass=0;lastVersion=version;alternate=false}
+   if(lastVersion!==version){detailPass=0;lastVersion=version;scalePass=misses=0}
    const motionOnly=!reference&&stage==='tilt'
    // Two nearby proposals can be the same face at different scales.
    // Always reject that frame. On the next frame, try a different
    // detector scale and repeat all identity and ambiguity checks.
-   const size=compact?(alternate?320:256):(alternate?384:320)
+   const size=detectionScale(compact,scalePass)
    let faces=await find(input,0,w,h,size,reference?6:1,motionOnly)
    if(!reference){
     if(faces&&(!faces.length||choose(faces,null).status==='closer')){
@@ -162,7 +162,7 @@ export async function loadMatcher(){
     }
     return faces?choose(faces,null):{status:'multiple'}
    }
-   if(!faces){alternate=!alternate;follow.reset();return {status:'multiple'}}
+   if(!faces){scalePass++;follow.reset();return {status:'multiple'}}
    const waitForMask=ms=>Promise.race([body,new Promise(ok=>setTimeout(()=>ok(null),ms))])
    let mask=body&&await waitForMask(35)
    let parts=mask?components(mask,W,H,true):[]
@@ -178,7 +178,7 @@ export async function loadMatcher(){
     detail=input.slice([top,left,0],[size,size,3])
     const retry=await find(detail,left,w,h,compact?256:288,6,false,top)
     faces=mergeViews(faces,retry)
-    if(!faces){alternate=!alternate;follow.reset();return {status:'multiple'}}
+    if(!faces){scalePass++;follow.reset();return {status:'multiple'}}
     result=identify(faces,reference)
     if(result.status!=='single')detailPass++
    }
@@ -188,7 +188,13 @@ export async function loadMatcher(){
     mask=await waitForMask(18)
     if(mask)parts=components(mask,W,H,true)
    }
-   if(result.status==='multiple')alternate=!alternate
+   if(result.face)misses=0
+   else if(result.status==='multiple'||++misses>=2){
+    // A uniform miss on an empty scene can stay at the cheapest scale.
+    if(focus||faces.length||result.status==='multiple')scalePass++
+    else scalePass=0
+    misses=0
+   }
    if(result.face&&faces.length===1&&mask&&!parts.length){
     const recovered=await recoverBody(result.face,foreground,rgba,w,h)
     if(recovered){mask=recovered;parts=components(mask,W,H,true)}

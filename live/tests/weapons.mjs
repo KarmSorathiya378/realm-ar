@@ -24,7 +24,7 @@ function match(weapon){
  }
  cmd('1','create',1,{weapon})
  cmd('2','join',2)
- cmd('1','ready',3,{matching:'guided-v2'});cmd('2','ready',4,{matching:'guided-v2'})
+ cmd('1','ready',3,{matching:'guided-v3'});cmd('2','ready',4,{matching:'guided-v3'})
  cmd('1','link',4)
  cmd('2','pair',4,{target:'Nova'});cmd('1','pair',4,{target:'Echo'})
  cmd('1','start',5)

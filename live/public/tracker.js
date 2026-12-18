@@ -101,7 +101,7 @@ export function createTracker(matching=false){
    if(matching){
     if(enroll){
      const candidate=delay<=2100?data.pose:{status:'slow'}
-     if(candidate.face&&Math.abs(candidate.face.roll||0)<9&&duplicate(candidate.face.vector,book)){
+     if(candidate.face&&!candidate.face.motionOnly&&duplicate(candidate.face.vector,book)){
       collect=acquire(direction);status={status:'duplicate',progress:0};return
      }
      const state=collect(candidate.face,started)
@@ -131,7 +131,7 @@ export function createTracker(matching=false){
   }
   if(running&&t-started>3500){fail();return status}
   if(matching&&!reference&&!enroll)return {status:'search'}
-  if(!running&&t-started>=76&&video.currentTime!==previousFrame){
+  if(!running&&t-started>=(matching?50:76)&&video.currentTime!==previousFrame){
    const compact=reduced&&!enroll
    // Keep face sampling geometry identical to setup. Changing resolution
    // mid-round can shift a small face enough to lose its association.
@@ -146,7 +146,7 @@ export function createTracker(matching=false){
      queued.getContext('2d',{willReadFrequently:true}).drawImage(canvas,0,0)
     }
     job=version;started=t;previousFrame=video.currentTime;running=true
-    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact,reference,tilt:enroll?direction:0},[rgba.buffer])
+    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact,reference,stage:enroll?status.status:'play',tilt:enroll?direction:0},[rgba.buffer])
    }catch{fail()}
   }
   if(status.expires<t)status={status:'search'}

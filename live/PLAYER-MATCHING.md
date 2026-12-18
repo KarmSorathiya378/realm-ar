@@ -35,6 +35,13 @@ Browser checks use Chromium and simulated camera input. Scenes use stock portrai
 
 On 17 December, six scripted WebSocket clients joined the public Vercel deployment. In one-life mode the host changed seven minutes to four. All six landed a hit, then one player was eliminated with five still active. A second six-client test ran a full one-minute team round. The server recorded a knockout, restored the player with protection, ended the match 1–0 and reset all six seats. These clients sent scripted link acknowledgements and hit events. The live service reported in-memory storage. A long match crossing a server restart remains unverified.
 
+### Follow-up on 18 December
+
+- Model startup now overlaps the camera prompt. The identity checks run before and after a tilt. Intermediate frames use landmarks alone. Each observer reports when the face is centered and again when the tilt registers, so the player knows when to start and stop moving.
+- On the same three cropped test portraits with simulated head angles, the earlier build enrolled only one within 22 observations per face. The revised build enrolled three in five to six observations each. A scripted sequence with three face sizes per portrait and six observations per size matched the correct seat on 53 of 54 frames. One small face was initially missed and recovered in the following frame. These numbers describe a small regression test, not an accuracy estimate.
+- Two Chromium pages used separate local servers backed by one Redis database, with a simulated camera stream on each. They completed both tilt directions across two runs. The observed setup times were about 0.9–1.25 seconds per turn after loading, with scripted movement and no human reaction time. Bursts on a bystander and a wall caused no damage. The correct player was eliminated and respawned. The test disabled the weapon renderer to isolate camera and network behavior.
+- A six-seat test stopped two server instances at once and moved all six connections to a fresh third server. One early run failed during concurrent reconnection. The server now shares one pending room subscription among arriving connections. Three consecutive runs passed after this change. The test checks the clock, player seats, completed links, live combat, ammunition, reloading and exit. Run it locally using the TEST_REDIS_URL instructions in the README.
+
 ## Remaining issues players may notice
 
 - **Linking takes time.** Each person gets one turn. If one camera misses a turn, keep the phone level and repeat the head tilt. The host can go back to the lobby. A bystander imitating the challenge, animated replay or moving photo can still fool it. Ask everyone in view for consent.

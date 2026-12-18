@@ -39,6 +39,8 @@ export function validateAction(r,id,a){
  }
  if(a.op==='link')return host&&lobby&&a.roster===r.roster&&canLink(r)?yes:no('Wait for everyone to get ready')
  if(a.op==='back')return host&&!r.start&&r.linking?yes:no('Host only')
+ if(a.op==='cue')return r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
+  a.target!==p.id&&!p.links.includes(a.target)&&(a.step===1||a.step===2)&&a.step>p.cue?yes:no('Inactive')
  if(a.op==='pair')return r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
   a.target!==p.id&&!p.links.includes(a.target)?yes:no('Link the current player')
  if(a.op==='start')return host&&!r.start&&r.linking&&!r.focus&&a.roster===r.roster&&canLink(r)&&r.players.every(q=>q.paired)
@@ -61,12 +63,15 @@ export function validateAction(r,id,a){
 }
 function clearLinks(r){
  r.roster++;r.linking=false;r.focus=null;r.tilt=0
- for(const p of r.players){p.links=[];p.paired=false}
+ for(const p of r.players){p.links=[];p.paired=false;p.cue=0}
 }
 function nextFocus(r){
  for(const p of r.players)p.paired=p.links.length===r.players.length-1
  const next=r.players.find(q=>r.players.some(p=>p!==q&&!p.links.includes(q.id)))
- if(r.focus!==next?.id)r.tilt=next?(Math.random()<.5?-1:1):0
+ if(r.focus!==next?.id){
+  for(const p of r.players)p.cue=0
+  r.tilt=next?(Math.random()<.5?-1:1):0
+ }
  r.focus=next?.id||null
 }
 function roomName(r,requested,slot){
@@ -96,6 +101,7 @@ export function applyAction(state,id,a){
  }
  if(a.op==='ready')p.ready=true
  if(a.op==='link'){clearLinks(r);r.linking=true;nextFocus(r)}
+ if(a.op==='cue')p.cue=a.step
  if(a.op==='pair'){p.links.push(a.target);nextFocus(r)}
  if(a.op==='back')clearLinks(r)
  if(a.op==='leave'){

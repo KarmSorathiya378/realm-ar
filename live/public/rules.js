@@ -1,12 +1,22 @@
 export const seats=['Nova','Echo','Lynx','Axel','Blaze','Onyx']
 export const teamNames=['Ember','Frost']
 export const maxMinutes=30
-export const protocol='guided-v2'
+export const protocol='guided-v3'
 export const enemies=(r,a,b)=>!!(a&&b&&a.id!==b.id&&(!r.teams||a.team!==b.team))
 export const validTime=n=>Number.isInteger(n)&&n>=1&&n<=maxMinutes
 export const modeTitle=r=>(r.teams?'Teams':'Free for all')+' · '+(r.mode==='royale'?'One life':'Respawns')
 export const host=r=>r.players[0]?.id===r.me
 export const canLink=r=>r.players.length>=2&&r.players.every(p=>p.ready)&&(!r.teams||new Set(r.players.map(p=>p.team)).size===2)
+// Pairing cues contain only per-seat progress. The observing camera keeps
+// the identity reference and must finish the whole movement itself.
+export function cueState(r){
+ const peers=r.players.filter(p=>p.id!==r.focus)
+ const step=p=>p.links.includes(r.focus)?3:p.cue||0
+ const ready=peers.filter(p=>step(p)>=1).length
+ const turned=peers.filter(p=>step(p)>=2).length
+ const count=peers.length
+ return {ready,turned,count,phase:ready<count?'center':turned<count?'tilt':'return'}
+}
 export const ranking=r=>(a,b)=>r.mode==='royale'
  ?Number(!!b.hp)-Number(!!a.hp)||b.score-a.score||b.hp-a.hp
  :b.score-a.score||a.deaths-b.deaths||b.hp-a.hp

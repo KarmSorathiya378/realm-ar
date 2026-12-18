@@ -2,6 +2,18 @@ import {choose,identify,visiblePlayer} from './player.js'
 
 // Classic worker: TensorFlow, WASM and weights are all served by this origin.
 export async function loadMatcher(){
+ // Each pinned net ships as one shard. Overlap the downloads with JS and
+ // WASM initialization instead of waiting for three serial request waves.
+ const models=['tiny_face_detector_model','face_landmark_68_tiny_model','face_recognition_model']
+ const fetchAsset=async(path,format)=>{
+  const response=await fetch('/'+path)
+  if(!response.ok)throw Error('Model download failed')
+  return response[format]()
+ }
+ const weights=Promise.all(models.map(name=>Promise.all([
+  fetchAsset(name+'-weights_manifest.json','json'),fetchAsset(name+'.bin','arrayBuffer')
+ ])))
+ weights.catch(()=>{})
  importScripts('/face-api.js')
  const face=self.faceapi,{tf}=face
  class Empty{}
@@ -12,9 +24,15 @@ export async function loadMatcher(){
  if(!await tf.setBackend('wasm'))throw Error('WASM unavailable')
  await tf.ready()
  const nets=[face.nets.tinyFaceDetector,face.nets.faceLandmark68TinyNet,face.nets.faceRecognitionNet]
- await Promise.all(nets.map(net=>net.loadFromUri(location.origin+'/')))
+ const files=await weights
+ for(const [index,net] of nets.entries()){
+  const [manifest,bytes]=files[index]
+  if(manifest.length!==1||manifest[0].paths.length!==1||manifest[0].paths[0]!==models[index]+'.bin')throw Error('Invalid model files')
+  net.loadFromWeightMap(tf.io.decodeWeights(bytes,manifest[0].weights))
+  files[index]=null
+ }
 
- async function find(input,offset,w,h,size,limit=6){
+ async function find(input,offset,w,h,size,limit=6,motionOnly=false,top=0){
   const options=new face.TinyFaceDetectorOptions({inputSize:size,scoreThreshold:.39})
   const detections=await face.detectAllFaces(input,options)
   if(!detections.length)return []
@@ -30,7 +48,8 @@ export async function loadMatcher(){
   // detections still block ambiguous and shared body regions.
   detections.sort((a,b)=>Math.abs(a.box.x+a.box.width/2+offset-w/2)-Math.abs(b.box.x+b.box.width/2+offset-w/2))
   const others=detections.splice(2)
-  const aligned=await new face.DetectAllFaceLandmarksTask(Promise.resolve(detections.map(detection=>({detection}))),input,true).withFaceDescriptors()
+  const landmarksTask=new face.DetectAllFaceLandmarksTask(Promise.resolve(detections.map(detection=>({detection}))),input,true)
+  const aligned=await (motionOnly?landmarksTask:landmarksTask.withFaceDescriptors())
   const out=[]
   for(const item of aligned){
    const {detection,landmarks,descriptor}=item
@@ -41,11 +60,11 @@ export async function loadMatcher(){
    const box=detection.box
    if(eye<6||mouth.y-mid<eye*.34||eye<box.width*.19||eye>box.width*.8)continue
    const pixels=Math.min(box.width,eye*2.65)
-   out.push({roll:Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI,x:(offset+(a.x+b.x+mouth.x)/3)/w,y:(mid*.61+mouth.y*.39)/h,
-    w:pixels/w,h:Math.min(box.height*1.08,eye*3)/h,pixels,score:detection.score,vector:descriptor})
+   out.push({roll:Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI,x:(offset+(a.x+b.x+mouth.x)/3)/w,y:(top+mid*.61+mouth.y*.39)/h,
+    w:pixels/w,h:Math.min(box.height*1.08,eye*3)/h,pixels,score:detection.score,vector:descriptor,motionOnly})
   }
   if(out.length!==detections.length)return detections.length===1?[]:null
-  for(const {box} of others)out.push({x:(offset+box.x+box.width/2)/w,y:(box.y+box.height/2)/h,w:box.width/w,h:box.height/h})
+  for(const {box} of others)out.push({x:(offset+box.x+box.width/2)/w,y:(top+box.y+box.height/2)/h,w:box.width/w,h:box.height/h})
   return out
  }
  // Turn the setup crop back toward upright when the detector loses
@@ -60,8 +79,8 @@ export async function loadMatcher(){
   }
   return tf.tensor3d(data,[h,width,3],'int32')
  }
- let detailPass=0
- return async({rgba,w,h,reference,compact,tilt=0},foreground)=>{
+ let detailPass=0,zoomNext=false
+ return async({rgba,w,h,reference,compact,tilt=0,stage},foreground)=>{
   const input=tf.tidy(()=>tf.tensor3d(new Uint8Array(rgba.buffer),[h,w,4],'int32').slice([0,0,0],[h,w,3]))
   let detail,body
   // Segment the very same frame in parallel. Neither an occupied worker
@@ -74,19 +93,29 @@ export async function loadMatcher(){
    body=foreground(small,W,H)
   }
   try{
-   let faces=await find(input,0,w,h,320,reference?6:1)
-   if(faces&&faces.length===0&&(tilt||reference&&(!compact||++detailPass%2===1))){
-    const width=Math.min(w,h),left=Math.floor((w-width)/2)
-    const roll=tilt*17,angle=roll*Math.PI/180
-    detail=tilt?straighten(rgba,w,h,width,left,angle):input.slice([0,left,0],[h,width,3])
-    faces=await find(detail,left,w,h,256,reference?6:1)
-    if(tilt&&faces)for(const f of faces){
+   const motionOnly=!reference&&stage==='tilt'
+   let faces=await find(input,0,w,h,320,reference?6:1,motionOnly)
+   const small=faces?.length===1&&!reference&&choose(faces,null).status==='closer'
+   if(faces&&(small||!faces.length)&&(!reference||!compact||++detailPass%2===1)){
+    // Search a smaller square on the next miss to catch distant
+    // faces near the reticle. Keep at most two detection passes.
+    const zoom=reference&&zoomNext
+    const width=Math.min(w,zoom?Math.round(h*.67):h),left=Math.floor((w-width)/2)
+    const top=zoom?Math.floor((h-width)/2):0
+    // An upright face must be sampled the same way during setup and play.
+    const roll=motionOnly?tilt*17:0,angle=roll*Math.PI/180
+    detail=roll?straighten(rgba,w,h,width,left,angle):input.slice([top,left,0],[zoom?width:h,width,3])
+    const retry=await find(detail,left,w,h,zoom?224:256,reference?6:1,motionOnly,top)
+    if(reference&&retry)zoomNext=retry.length?!!zoom:!zoom
+    if(roll&&retry)for(const f of retry){
      const u=(f.x-.5)*w,v=(f.y-.5)*h
      f.x=.5+(Math.cos(angle)*u-Math.sin(angle)*v)/w
      f.y=.5+(Math.sin(angle)*u+Math.cos(angle)*v)/h
      f.roll+=roll
     }
+    if(!small||!retry||retry.length)faces=retry
    }
+   if(!detail&&faces?.length)zoomNext=false
    if(!faces)return {status:'multiple'}
    const result=reference?identify(faces,reference):choose(faces,null)
    if(result.status!=='single')return result

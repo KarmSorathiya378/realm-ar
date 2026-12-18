@@ -43,6 +43,28 @@ for(const dir of [-1,1]){
  observe(dir*19);observe(dir*20);observe(0)
  assert.equal(observe(0).reference,ref)
 }
+// Fast links still require the same reference before and after the
+// motion. Landmark-only frames can never stand in for identity checks.
+for(const dir of [-1,1]){
+ const roll={...f,vector:undefined,motionOnly:true,roll:dir*18}
+ const neutral={...roll,roll:0}
+ for(const last of [f,face(.74),neutral,null]){
+  const next=acquire(dir)
+  assert.equal(next(neutral,0).status,'search')
+  assert.equal(next(f,100).status,'confirm')
+  assert.equal(next(f,155).status,'confirm')
+  assert.equal(next(f,240).status,'tilt')
+  assert.equal(next(roll,310).status,'tilt')
+  assert.equal(next(roll,390).status,'return')
+  assert.equal(next(last,490).reference,last===f?ref:undefined)
+ }
+ const shifted=acquire(dir)
+ shifted(f,0);shifted(f,140)
+ shifted({...roll,x:.68},210);shifted(roll,290)
+ assert.equal(shifted(f,370).reference,undefined)
+ const neverMoved=acquire(dir)
+ for(let k=0;k<50;k++)assert.equal(neverMoved(k<3?f:neutral,k*80).reference,undefined)
+}
 const roster={Nova:ref,Echo:other.vector}
 assert.equal(identify([f,other],roster).id,'Nova')
 assert.equal(identify([{...f,x:.18},{...other,x:.5}],roster).id,'Echo')

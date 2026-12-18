@@ -13,13 +13,15 @@ function distance(a,b){
 }
 
 // Start upright, tilt in the requested direction, then return upright.
-// The same descriptor must follow the entire movement.
+// Only the two upright ends need identity measurements. The motion
+// samples are bound to their position and cannot complete a link alone.
 export function acquire(direction=0){
  let first=null,count=0,start=0,last=0,stage=0,holds=0
  function reset(){first=null;count=stage=holds=0}
  return (face,time)=>{
   if(time-last>(direction?2600:650)||first&&time-start>34000)reset()
-  if(!face||!Number.isFinite(distance(face.vector,face.vector))){
+  const motion=stage===1&&first&&face?.motionOnly===true
+  if(!face||!motion&&!Number.isFinite(distance(face.vector,face.vector))){
    if(!direction)reset()
    return {status:'search',progress:0}
   }
@@ -32,15 +34,18 @@ export function acquire(direction=0){
    // on both sides, and a tightly bounded displacement during the tilt.
    const shift=Math.hypot(first.x-face.x,first.y-face.y)
    const sameSize=face.w>=first.w*.58&&face.w<=first.w*1.60
-   if(!sameSize||shift>(turned?.09:.14)||(!turned&&distance(first.vector,face.vector)>.40))reset()
+   if(!sameSize||shift>(turned?.09:.14)||(!motion&&!turned&&distance(first.vector,face.vector)>.40)){
+    reset()
+    if(motion)return {status:'search',progress:0}
+   }
   }
   if(!first){
-   if(direction&&Math.abs(roll)>9)return {status:'level',progress:0}
+   if(direction&&Math.abs(roll)>14)return {status:'level',progress:0}
    first=face;start=time
   }
   last=time;count++
   if(!stage){
-   const progress=Math.min(1,(time-start)/510,count/4)
+   const progress=direction?Math.min(1,(time-start)/125,count/2):Math.min(1,(time-start)/510,count/4)
    if(progress<1)return {status:'confirm',progress:progress*(direction?.4:1)}
    if(direction)stage=1
   }
@@ -48,11 +53,10 @@ export function acquire(direction=0){
    const angle=direction*(roll-(first.roll||0))
    holds=angle>=10?holds+1:0
    if(holds>=2){stage=2;holds=0}
-   return {status:'tilt',progress:stage===2?.8:.4+Math.min(.3,Math.max(0,angle)*.015)}
+   return {status:stage===2?'return':'tilt',progress:stage===2?.8:.4+Math.min(.3,Math.max(0,angle)*.015)}
   }
   if(stage===2){
-   holds=Math.abs(roll-(first.roll||0))<8?holds+1:0
-   if(holds<2)return {status:'return',progress:.85}
+   if(Math.abs(roll-(first.roll||0))>=8||!face.vector)return {status:'return',progress:.85}
    if(distance(first.vector,face.vector)>.40){reset();return {status:'search',progress:0}}
   }
   return {status:'paired',reference:first.vector}
@@ -90,7 +94,7 @@ export function choose(faces,reference){
   if(faces.length!==1)return {status:'multiple'}
   const f=faces[0]
   if(Math.abs(f.x-.5)>.085||Math.abs(f.y-.45)>.18)return {status:'center'}
-  if(f.pixels<36||f.score<.47)return {status:'closer'}
+  if(f.pixels<(f.motionOnly?29:36)||f.score<(f.motionOnly?.39:.47))return {status:'closer'}
   return {status:'candidate',face:f}
  }
  const ranked=faces.map(face=>({face,d:distance(reference,face.vector)})).sort((a,b)=>a.d-b.d)

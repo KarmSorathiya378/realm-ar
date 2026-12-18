@@ -1,4 +1,4 @@
-import {seats,protocol} from '../public/rules.js'
+import {seats,protocol,cueState} from '../public/rules.js'
 import {createArena} from '../src/arena.js'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
@@ -39,7 +39,7 @@ try{
   p.send(i?'join':'create',0,null,i?{}:{mode:'duel',minutes:9,teams:false})
   await all(s=>s.players?.length===i+1)
  }
- const [a,b]=peers
+ let [a,b]=peers
  const c=await open(servers[0])
  c.send('join');await c.wait(s=>s.error==='Room full')
  for(const p of peers)p.send('ready')
@@ -47,14 +47,38 @@ try{
  assert.equal(ready.temporary,!url)
  a.send('link')
  for(const target of seats){
-  await all(s=>s.focus===target)
+  await all(s=>s.focus===target&&cueState(s).phase==='center')
+  for(const step of [1,2]){
+   peers.forEach((p,i)=>{if(seats[i]!==target)p.send('cue',0,target,{step})})
+   await all(s=>s.focus===target&&cueState(s).phase===(step===1?'tilt':'return'))
+  }
   peers.forEach((p,i)=>{if(seats[i]!==target)p.send('pair',0,target)})
  }
  await all(s=>s.players.every(p=>p.paired))
  a.send('start')
  const [s]=await all(s=>s.start>0)
  assert.equal(s.end-s.start,540000)
- await delay(3450)
+ if(url){
+  // A Vercel instance can expire during a match. Drop all six sockets
+  // and resume on a completely fresh node using nothing but Redis.
+  const replacement=createArena({url})
+  servers.push(replacement)
+  replacement.listen(0,'127.0.0.1');await once(replacement,'listening')
+  for(const p of peers)p.ws.terminate()
+  for(const server of servers.slice(0,2))server.close()
+  const resumed=await Promise.all(peers.map(async(p,i)=>{
+   const next=await open(replacement,p.key)
+   next.send('join')
+   const q=await next.wait(q=>q.me===seats[i])
+   assert.equal(q.start,s.start);assert.equal(q.end,s.end);assert.equal(q.roster,s.roster)
+   assert.equal(q.players[i].links.length,5)
+   return next
+  }))
+  peers.splice(0,6,...resumed)
+  ;[a,b]=peers
+  console.log('All six players resumed after full server replacement with Redis')
+ }
+ await delay(Math.max(0,s.start+150-Date.now()))
  peers.forEach((p,i)=>p.send('fire',1,seats[(i+1)%6]))
  await all(s=>s.players.every(p=>p.hp===80&&p.ammo===29))
  await delay(105)
@@ -66,7 +90,7 @@ try{
  await b.wait(s=>s.players[0].reload)
  await b.wait(s=>s.players[0].ammo===30)
  b.ws.close()
- const back=await open(servers[0],b.key)
+ const back=await open(servers.at(-1),b.key)
  back.send('join')
  await back.wait(s=>s.me==='Echo'&&s.players[1].hp===80)
  back.send('leave')
@@ -79,5 +103,5 @@ try{
  console.log('Room seats, readiness, combat, reconnect and exit OK on',servers.length,'server(s)')
 }finally{
  for(const ws of clients)ws.terminate()
- for(const s of servers)s.close()
+ for(const s of servers)if(s.listening)s.close()
 }

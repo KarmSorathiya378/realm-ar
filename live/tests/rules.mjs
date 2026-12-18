@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import * as L from '../src/logic.js'
-import {seats,protocol,winner} from '../public/rules.js'
+import {seats,protocol,winner,cueState} from '../public/rules.js'
 
 function arena(mode='duel',teams=false,n=6,minutes=7){
  let room=L.setup([]),time=0
@@ -37,6 +37,16 @@ function arena(mode='duel',teams=false,n=6,minutes=7){
  play(0,'link')
  play(0,'team',{target:'Echo'},false)
  play(0,'start',{},false)
+ assert.equal(cueState(room).phase,'center')
+ play(0,'cue',{step:1,target:'Nova'},false)
+ play(1,'cue',{step:1,target:'Echo'},false)
+ play(1,'cue',{step:1,target:'Nova',roster:room.roster-1},false)
+ play(1,'cue',{step:3,target:'Nova'},false)
+ for(let i=1;i<n;i++)play(i,'cue',{step:1,target:'Nova'})
+ assert.equal(cueState(room).phase,'tilt')
+ play(1,'cue',{step:1,target:'Nova'},false)
+ for(let i=1;i<n;i++)play(i,'cue',{step:2,target:'Nova'})
+ assert.equal(cueState(room).phase,'return')
  play(0,'pair',{target:'Nova'},false)
  play(1,'pair',{target:'Nova',roster:room.roster-1},false)
  play(1,'pair',{target:'Nova'})
@@ -45,6 +55,7 @@ function arena(mode='duel',teams=false,n=6,minutes=7){
  play(0,'link')
  for(let j=0;j<n;j++){
   assert.equal(room.focus,seats[j])
+  assert.equal(cueState(room).ready,0)
   for(let i=0;i<n;i++)if(i!==j)play(i,'pair',{target:seats[j]})
  }
  assert.ok(room.players.every(p=>p.paired&&p.links.length===n-1))

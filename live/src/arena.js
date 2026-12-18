@@ -13,7 +13,7 @@ return 1`
 export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve}={}){
  const server=createServer(serve||((_,res)=>res.writeHead(426).end('WebSocket required')))
  const sockets=new WebSocketServer({server,maxPayload:768,perMessageDeflate:false})
- const memory=new Map(), rooms=new Map()
+ const memory=new Map(), rooms=new Map(), subscriptions=new Map()
  let db,sub
  function connect(){
   if(!url||db)return
@@ -37,6 +37,20 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
  }
  async function action(client,msg){
   const {channel,key,ws}=client
+  // Simultaneous reconnects share the first SUBSCRIBE. Every join waits
+  // for delivery to be active before reading or changing the room.
+  if(url&&!client.active){
+   connect()
+   let pending=subscriptions.get(channel)
+   if(!pending){
+    pending=sub.subscribe(channel)
+    subscriptions.set(channel,pending)
+   }
+   try{await pending}catch(error){
+    if(subscriptions.get(channel)===pending)subscriptions.delete(channel)
+    throw error
+   }
+  }
   if(ws.readyState!==1&&msg.op!=='leave')return
   for(let i=0;i<24;i++){
    const raw=db?await db.get(channel):memory.get(channel)
@@ -96,7 +110,10 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
    set.delete(client)
    if(!set.size){
     rooms.delete(channel)
-    if(sub)sub.unsubscribe(channel).catch(()=>{})
+    if(sub){
+     subscriptions.delete(channel)
+     sub.unsubscribe(channel).catch(()=>{})
+    }
     else setTimeout(()=>{if(!rooms.has(channel))memory.delete(channel)},25000).unref()
    }
   })
@@ -111,7 +128,6 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
     client.key=a.key
     if(!rooms.has(channel))rooms.set(channel,new Set())
     rooms.get(channel).add(client)
-    chain=chain.then(async()=>{connect();if(sub)await sub.subscribe(channel)}).catch(fail)
    }else if(['join','create'].includes(a.op))return
    client.queue(a)
   })

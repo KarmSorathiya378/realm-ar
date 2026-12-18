@@ -1,4 +1,4 @@
-import {protocol,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel} from './rules.js'
+import {cueState,protocol,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel} from './rules.js'
 import {profile,weapons,trigger,recoil,reloadTime} from './weapons.js'
 import {observeScene} from './scene.js'
 import {onTorso} from './pose.mjs'
@@ -357,6 +357,7 @@ async function startRange(){
     try{motion.requestPermission().then(v=>{if(ticket===epoch)gyro=v==='granted'}).catch(()=>{})}catch{}
    }
    landscape()
+   if(friend)startTracking(true)
    const input=await openCamera()
    if(epoch!==ticket){input.getTracks().forEach(track=>track.stop());return}
    stream=input;cam.hidden=false;cam.srcObject=stream;game.hidden=false;game.classList.add('waiting')
@@ -365,7 +366,6 @@ async function startRange(){
    if(friend){
     loading=true
     $('backyard').textContent='Loading face model…'
-    tracker=createTracker(true)
     await tracker.loaded
     if(epoch!==ticket)return
    }
@@ -461,6 +461,14 @@ $('practice').onclick=()=>{
  popup('Camera check','<p>Check your rear camera and body detection. This preview has no face matching or scoring. Choose Solo practice → Friend to test automatic matching.</p><button id=live class=hot>Enable camera</button>')
  $('live').onclick=enable
 }
+// Fetch and initialize the local models while the camera permission is
+// being handled. Never submit a camera frame until the player opts in.
+function startTracking(match){
+ tracker?.stop()
+ tracker=createTracker(match)
+ // Camera permission may still be pending when a download fails.
+ tracker.loaded.catch(()=>{})
+}
 async function enable(){
  const token=epoch
  unlock();landscape()
@@ -470,13 +478,13 @@ async function enable(){
  if($('retry'))$('retry').disabled=true
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error()
+  startTracking(!preview)
   const device=await openCamera()
   if(token!==epoch){device.getTracks().forEach(t=>t.stop());return}
   stream=device;cam.hidden=false;cam.srcObject=device
   step='model'
   if($('ready'))$('ready').textContent='Loading face model…'
   if($('live'))$('live').textContent='Loading tracking…'
-  tracker=createTracker(!preview)
   await tracker.loaded
   if(token!==epoch)return
   // On iOS an offscreen video can be suspended. Keep the preview visible behind the lobby.
@@ -523,7 +531,7 @@ function pairFrame(){
  const count=group?room.players.length:1
  const locked=current&&tracker.linked(current)
  if(pairing.focus!==current){
-  pairing.focus=current;pairing.pending=0
+  pairing.focus=current;pairing.pending=pairing.cue=pairing.until=0;pairing.phase=null
   if(!current||actor||locked)tracker.wait()
   else tracker.enroll(current,tilt)
   tone(380,550,.09)
@@ -539,6 +547,12 @@ function pairFrame(){
  }
  const shouldScan=!!current&&!actor&&!locked
  const a=retryCamera?{status:'paused'}:!shouldScan||h>w?{}:tracker.sample(cam,w,h)
+ const progress=group?cueState(room):null
+ const step=a.status==='return'?2:a.status==='tilt'?1:0
+ if(group&&shouldScan&&online&&step>me.cue&&(step>pairing.cue||time>=pairing.until)){
+  send('cue',current,null,{step})
+  pairing.cue=step;pairing.until=time+1800
+ }
  const retry=a.status==='failed'||a.status==='paused'
  $('pairing').classList.toggle('acquired',!!locked||!current)
  $('pairing').classList.toggle('locked',!shouldScan)
@@ -553,20 +567,29 @@ function pairFrame(){
  display('pairName',group?(current?'LINK '+(index+1)+' / '+count+' · '+name:'SQUAD READY'):'FRIEND PRACTICE')
  display('pairStatus',!current?'LINKED':actor?seen+' / '+(count-1):locked?'LOCKED':a.progress?'SCANNING':'SEARCHING')
  $('poseCue').hidden=!actor
- if(actor)display('poseCue',side==='LEFT'?'↶  LEFT':'RIGHT  ↷')
  let prompt='Center '+name+' in the guide'
- let note=group?'Hold the phone level and keep their face centered.':'Ask them to face you, tilt toward their '+side.toLowerCase()+' shoulder, then straighten.'
+ let note=group?'Keep the phone level and their face centered.':'Ask them to look at the camera and keep their head still.'
  if(a.status==='multiple')prompt='Keep just one face in the guide'
  if(a.status==='duplicate')prompt='Already linked · center '+name
  if(a.status==='level')prompt='Start with head upright'
  if(a.status==='closer')prompt='Move closer in good light'
  if(a.status==='confirm')prompt='Hold still…'
- if(a.status==='tilt')prompt='Waiting for '+name+' to tilt '+side
- if(a.status==='return')prompt='Now straighten up'
+ if(a.status==='tilt'){
+  prompt=group?(progress.phase==='center'?'Centered · waiting for cameras':'Waiting for '+name+' to tilt '+side):'Ask your friend to tilt '+side
+  if(!group)note='Tilt toward their '+side.toLowerCase()+' shoulder and hold briefly.'
+ }
+ if(a.status==='return'){prompt='Now straighten up';note='Keep the face centered to finish linking.'}
  if(a.status==='slow'||a.status==='restarting')prompt='Adjusting tracking…'
  if(actor){
-  prompt='Your turn · tilt your head '+side
-  note='Start upright. Tilt toward your '+side.toLowerCase()+' shoulder for a second, then straighten. Repeat until linked.'
+  if(pairing.phase!==progress.phase){
+   pairing.phase=progress.phase;pairing.since=time;tone(440,660,.07)
+  }
+  const center=progress.phase==='center',turn=progress.phase==='tilt'
+  const repeat=!center&&time-pairing.since>2300
+  display('poseCue',center?'HOLD STILL':turn?(side==='LEFT'?'↶  LEFT':'RIGHT  ↷'):'STRAIGHTEN')
+  display('pairStatus',(center?progress.ready:turn?progress.turned:seen)+' / '+progress.count)
+  prompt=center?'Look at the cameras':turn?'Tilt your head '+side:'Look straight ahead'
+  note=center?'Stay upright. Keep your phone below your chin.':repeat?'A camera missed the movement. Repeat the tilt and straighten.':turn?'Tilt toward your '+side.toLowerCase()+' shoulder until the cue changes.':'Hold still for the final check.'
  }else if(locked){
   prompt='Linked to '+name
   note='Waiting for the other cameras.'

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import aruco from 'js-aruco2'
-import {badgeDictionary,badgeIds,badgeMaxAge,onBadge} from '../public/badge.js'
+import {badgeDictionary,badgeIds,badgeMaxAge,onBadge,stationId,stationAge} from '../public/badge.js'
 import {badgeProtocol,protocol} from '../public/rules.js'
 import {detectBadge} from '../public/badge-worker.js'
 import {setup,validateAction,applyAction} from '../src/logic.js'
@@ -9,7 +9,7 @@ const w=576,h=288
 const dictionary=new aruco.AR.Dictionary(badgeDictionary)
 const frame=()=>new Uint8ClampedArray(w*h*4).fill(220)
 function print(rgba,seat,left=264,top=120,cell=6){
- const bits=dictionary.codeList[badgeIds[seat]]
+ const bits=dictionary.codeList[seat==='station'?stationId:badgeIds[seat]]
  for(let y=0;y<cell*8;y++)for(let x=0;x<cell*8;x++){
   const row=Math.floor(y/cell),column=Math.floor(x/cell)
   const white=row>0&&row<7&&column>0&&column<7&&bits[(row-1)*6+column-1]==='1'
@@ -35,13 +35,19 @@ const tilted=[{x:.4,y:.5},{x:.5,y:.4},{x:.6,y:.5},{x:.5,y:.6}]
 assert.equal(onBadge(tilted,.5,.5),true)
 assert.equal(onBadge(tilted,.59,.59),false)
 
+const supply=print(frame(),'station')
+assert.ok(check(supply,{station:true}).station)
+assert.equal(check(supply,{reference}).status,'search')
+assert.equal(check(print(frame(),'Nova'),{station:true}).status,'search')
+assert.equal(check(print(supply,'station',365,106),{station:true}).status,'multiple')
+
 let room=setup([]),t=0
 function act(key,op,extra={},valid=true){
  const action={op,t:t+=140,seq:t,roster:room.roster,round:room.start,...extra}
  assert.equal(validateAction(room,key,action).ok,valid,op)
  if(valid)room=applyAction(room,key,action)
 }
-act('first','create',{tracking:'badges'})
+act('first','create',{tracking:'badges',station:true})
 act('second','join')
 act('first','ready',{matching:protocol},false)
 for(const id of ['first','second'])act(id,'ready',{matching:badgeProtocol})
@@ -56,3 +62,16 @@ act('first','fire',{target:'Nova',age:90},false)
 act('first','fire',{target:'Echo',age:90})
 assert.equal(room.players[1].hp,330)
 console.log('Six badge IDs, occlusion, wrong and duplicate badges, hit bounds and badge room validation OK')
+
+act('second','fire')
+for(const key of ['first','second'])act(key,'reload')
+t+=2200
+act('first','collect',{},false)
+act('first','collect',{age:stationAge+1},false)
+act('first','collect',{age:64})
+act('second','collect',{age:60},false)
+assert.deepEqual(room.players.map(q=>q.spares),[2,1])
+t=room.restockAt
+act('second','collect',{age:55})
+assert.equal(room.players[1].spares,2)
+console.log('Shared station, distinct player badges, expiry and first claim OK')

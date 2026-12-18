@@ -1,7 +1,7 @@
 import {build} from "esbuild"
 import {cp,mkdir,readFile,rm,writeFile} from 'node:fs/promises'
 import aruco from 'js-aruco2'
-import {badgeDictionary,badgeIds} from './public/badge.js'
+import {badgeDictionary,badgeIds,stationId} from './public/badge.js'
 import {createHash} from 'node:crypto'
 const dir=new URL('./public/',import.meta.url)
 const out=new URL('../dist/',import.meta.url)
@@ -18,7 +18,7 @@ for(const [file,hash] of [
 }
 await rm(out,{recursive:true,force:true})
 await mkdir(out)
-for(const file of ['index.html','icon.svg','p17.webp','r7.webp','v9.webp','client.js','combat.js','badge.js','tracker.js','visible.js','player.js','rules.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
+for(const file of ['index.html','icon.svg','p17.webp','r7.webp','v9.webp','client.js','combat.js','supply.js','badge.js','tracker.js','visible.js','player.js','rules.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
  await cp(new URL(file,dir),new URL(file,out))
 }
 // Self-host pinned inference assets. No external script or image service.
@@ -29,6 +29,8 @@ const badges=Object.entries(badgeIds).map(([seat,id])=>
  '<article>'+dictionary.generateSVG(id)+'<strong>'+seat+'</strong></article>').join('\n')
 const sheet=await readFile(new URL('./badge-sheet.html',import.meta.url),'utf8')
 await writeFile(new URL('badges.html',out),sheet.replace('<!-- PLAYER BADGES -->',badges))
+const station=await readFile(new URL('./station.html',import.meta.url),'utf8')
+await writeFile(new URL('station.html',out),station.replace('<!-- STATION -->',dictionary.generateSVG(stationId)))
 await cp(new URL('LICENSE.txt',dep('js-aruco2')),new URL('LICENSE-aruco.txt',out))
 await cp(new URL('dist/face-api.js',api),new URL('face-api.js',out))
 await cp(new URL('LICENSE',api),new URL('LICENSE-face-api.txt',out))

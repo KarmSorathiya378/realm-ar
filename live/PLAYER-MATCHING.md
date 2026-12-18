@@ -1,6 +1,10 @@
 # REALM AR · How to keep the right player in view
 
-Research and engineering plan, 17 December 2026
+Research from 17 December 2026, updated 18 December 2026
+
+## Playing through brief occlusion
+
+Face + body uses two recent, unambiguous face observations with a connected body mask to start following a player. Amber **TRACK** means a previously seen detail remains visible. Aim at the actual visible pixels. If tracking drops, get the face back into view. The local worker compares texture and movement, so a shirt color or a previously occupied location cannot start a match. See [model details](MODEL.md) for limits.
 
 ## What the published material supports
 
@@ -24,7 +28,7 @@ A similar shirt could act like the linked player, particularly when only the bys
 1. Everyone opts in. The host locks the roster. Each participant in turn tilts their head as prompted and returns upright while the other phones link that person. The roster is limited to six. A replacement or a return to the lobby resets the links.
 2. Each camera compares its new observations with separate local references. A single face must match one seat unambiguously. The sight selects a visible target. Team, HP and shield rules apply on the server. The game cannot prove the person who follows the cue owns that phone.
 3. An inner face region can register without a torso. A second worker estimates visible body pixels on that same frame. Ambiguous matches and missing observations suppress damage. A wall is never filled in using the last known position. See [model details](MODEL.md) for thresholds and fallback behavior.
-4. The trigger stays responsive while searching. Live image checks at the face and the sight guard against changes during inference. The room server enforces membership, the current roster and round, health, shield, age, cadence and ammunition. Hits are client-reported.
+4. The trigger stays responsive while searching. Live image checks at the face or tracked detail and the sight guard against changes during inference. The room server enforces membership, the current roster and round, health, shield, age, cadence and ammunition. Hits are client-reported.
 5. Clear the reference at round end, on rescan, on player replacement or on leaving. Never add the reference to room messages, browser storage or analytics.
 
 ## Multiplayer validation
@@ -45,7 +49,7 @@ On 17 December, six scripted WebSocket clients joined the public Vercel deployme
 ## Remaining issues players may notice
 
 - **Linking takes time.** Each person gets one turn. If one camera misses a turn, keep the phone level and repeat the head tilt. The host can go back to the lobby. A bystander imitating the challenge, animated replay or moving photo can still fool it. Ask everyone in view for consent.
-- **The face must be readable.** A phone across the eyes, the back of a head or a hand alone cannot reliably identify a player. A brief peek can occur between camera checks. Dim light and rapid movement reduce reliability.
+- **Initial identification needs a readable face.** A phone across the eyes, the back of a head or a hand alone cannot reliably identify a player. A brief peek can occur between camera checks. Dim light and rapid movement reduce reliability.
 - **Coverage varies.** A slow or unsupported segmentation worker leaves face-only scoring. The mask may miss limbs or merge people. Only one target is scored per shot. The game never uses a stored location to award damage through a wall.
 - **First use takes time.** The face scripts, weights and selected WASM runtime total about 8.5 MB before compression. The optional body pass can load about 11 MB more after linking. Pinned models and runtime files have a seven-day browser cache policy. Browser storage pressure can evict them.
 - **Room reliability depends on hosting.** Without Redis, separate function instances cannot share a room. Long matches need reconnect support across function lifetimes. Configure a Redis connection in Vercel as described in the [README](../README.md).
@@ -57,6 +61,6 @@ Repeat on two consenting players’ devices in a clear private area. Real Androi
 
 1. Link in even indoor lighting, with just the intended player facing each camera. Repeat with the same color tops. Verify rescan, cancel, pause, exit and rematch.
 2. With consent from everyone in view, have a third person cross the frame and then stand alone while the linked player moves out of sight. Check the remote HP as well as the shooter’s feedback. Any bystander damage is a failure.
-3. Try left, right and above-cover peeks at several distances. Alternate between the exposed region, the wall and empty space. Record the delay to reacquire, missed clear views and any hits on cover.
+3. After a steady view of the linked face and body, hide just the face, then leave a sleeve or hand visible. Check for TRACK, followed by expiry. After complete cover, an isolated hand must not reacquire. Try left, right and above-cover peeks at several distances. Alternate between the exposed region, the wall and empty space. Record the delay to reacquire, missed clear views and any hits on cover.
 4. Repeat with the phone close to the face, in dim light and after a few rounds. Background and resume each browser. Check that a replaced player cannot inherit a link.
 5. Test the invite from separate mobile networks. Verify that allowed hits and misses change ammunition on both screens and that a full round, exit and rematch finish cleanly.

@@ -119,7 +119,8 @@ export function visiblePlayer(f,faces,prob,w,h){
  }
  const contains=(part,head)=>part.indices.some(i=>
   Math.abs((i%w+.5)/w-head.x)<head.w*.18&&Math.abs((((i/w)|0)+.5)/h-head.y)<head.h*.19)
- const body=prob&&components(prob,w,h,true).find(part=>contains(part,f))
+ const parts=prob&&components(prob,w,h,true)
+ const body=parts&&parts.find(part=>contains(part,f))
  const shared=body&&faces.some(g=>g!==f&&contains(body,g))
  for(let i=0;i<mask.length;i++){
   const dx=((i%w+.5)/w-f.x)/f.w,dy=((((i/w)|0)+.5)/h-f.y)/f.h
@@ -129,7 +130,11 @@ export function visiblePlayer(f,faces,prob,w,h){
   for(const i of body.indices){
    const x=(i%w+.5)/w,y=(((i/w)|0)+.5)/h
    const v=(y-f.y)/f.h
-   if(v<.38||v>4.8||Math.abs(x-f.x)>f.w*Math.min(1.63,.49+v*.87))continue
+   // Arms and hands on an unshared silhouette may extend past the torso.
+   // Keep the narrow crop in a crowd and preserve every hole in the mask.
+   const solo=faces.length===1&&parts.length===1
+   const span=solo?Math.min(3.85,.87+v*1.66):Math.min(1.63,.49+v*.87)
+   if(v<.38||v>(solo?6:4.8)||Math.abs(x-f.x)>f.w*span)continue
    if(faces.some(g=>g!==f&&Math.abs(g.x-x)<Math.abs(f.x-x)+.012))continue
    mark(i)
   }

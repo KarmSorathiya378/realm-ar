@@ -134,7 +134,7 @@ export function createTracker(matching=false,badges=false){
     if(status.matched)[saved,queued]=[queued,saved]
    }else status=process(delay>650?{status:'slow'}:data.pose,started)
    status.captured=started
-   status.expires=started+(matching?limit:Math.min(730,Math.max(290,delay*2.2+80)))
+   status.expires=started+(matching?Math.min(limit,status.validFor??limit):Math.min(730,Math.max(290,delay*2.2+80)))
   }
  }
  function sample(video,w,h){
@@ -162,12 +162,12 @@ export function createTracker(matching=false,badges=false){
      queued.getContext('2d',{willReadFrequently:true}).drawImage(canvas,0,0)
     }
     job=version;started=t;previousFrame=video.currentTime;running=true
-    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact,reference,badgeTarget:badges&&enroll?target:null,stage:enroll?status.status:'play',tilt:enroll?direction:0},[rgba.buffer])
+    worker.postMessage({rgba,w:W,h:H,version,time:t,seq:++seq,compact,reference,badgeTarget:badges&&enroll?target:null,stage:enroll?status.status:'play',tilt:enroll?direction:0},[rgba.buffer])
    }catch{fail()}
   }
   if(status.expires<t)status={status:'search'}
   if(status.matched&&t-status.captured>freshAge&&(!status.checked||t-status.checked>=60)){
-   const f=status.head
+   const f=status.anchor||status.head
    status.checked=t
    if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,true))status={status:'search'}
   }
@@ -186,7 +186,7 @@ export function createTracker(matching=false,badges=false){
  }
  function tag(video,w,h,x,y){
   const a=sample(video,w,h)
-  if(!reference||!a.matched||!a.head||!canTag(a,performance.now()))return null
+  if(!reference||!a.matched||!(a.head||a.anchor)||!canTag(a,performance.now()))return null
   if(!(badges?onBadge(a.corners,x,y):onTorso(a,x,y)))return null
   // Use the same resampling for the original and live badge pixels.
   // A high-contrast grid can otherwise alias differently in the two crops.
@@ -194,7 +194,7 @@ export function createTracker(matching=false,badges=false){
    try{ctx.drawImage(video,...crop(video,w,h),0,0,canvas.width,canvas.height)}
    catch{return null}
   }
-  const f=a.head,strict=badges||performance.now()-a.captured>freshAge
+  const f=a.anchor||a.head,strict=!!a.follow||badges||performance.now()-a.captured>freshAge
   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict))return null
   if(!compare(video,w,h,x,y,.034*h/w,.034,false,strict))return null
   const age=Math.ceil(performance.now()-a.captured)

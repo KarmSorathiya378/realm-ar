@@ -1,11 +1,22 @@
 import aruco from 'js-aruco2'
-import {badgeDictionary,badgeIds,onBadge} from './badge.js'
+import {badgeDictionary,badgeIds,onBadge,stationId} from './badge.js'
 
 const detector=new aruco.AR.Detector({dictionaryName:badgeDictionary,maxHammingDistance:1})
 
-export function detectBadge({rgba,w,h,reference,badgeTarget}){
+export function detectBadge({rgba,w,h,reference,badgeTarget,station}){
  const seats=badgeTarget?[badgeTarget]:Object.keys(reference||{})
  const markers=detector.detect({data:rgba,width:w,height:h})
+ if(station){
+  const supplies=markers.filter(marker=>marker.id===stationId)
+  if(supplies.length!==1)return {status:supplies.length?'multiple':'search'}
+  const corners=supplies[0].corners.map(p=>({x:p.x/w,y:p.y/h}))
+  if(corners.some((p,i)=>{
+   const q=corners[(i+1)%4]
+   return Math.hypot((p.x-q.x)*w,(p.y-q.y)*h)<27
+  }))return {status:'search'}
+  const mid=k=>corners.reduce((a,p)=>a+p[k]/4,0)
+  return {station:true,corners,x:mid('x'),y:mid('y')}
+ }
  const candidates=[]
  for(const seat of seats){
   if(!Object.hasOwn(badgeIds,seat))continue

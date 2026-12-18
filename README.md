@@ -2,6 +2,8 @@
 
 Your surroundings are the play space. Play in landscape for solo practice or host a live camera match for two to six people. Free for all and teams both support respawns and one life.
 
+[Play REALM](https://realm-ar.vercel.app/) in landscape. The production game uses Redis for shared rooms.
+
 ## Deploy on Vercel
 
 [Import REALM from GitHub](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FKarmSorathiya378%2Frealm-ar)
@@ -26,6 +28,7 @@ Your surroundings are the play space. Play in landscape for solo practice or hos
 - **Loadout** lets each player swipe the preview or tap the arrows to choose a P17 pistol, an R7 rifle with a tube sight or a V9 SMG with a reflex sight. The selection is saved on this device.
 - Hold **Fire** on the right for automatic fire. Tap the weapon name at the top right to switch between Auto and Single. Tap **Aim** on the left to toggle the sight or hold it for a quick look. The left meter shows health in a match or hits in practice. The right meter shows rounds and spare magazines.
 - Tap the circular arrow to reload early. An empty magazine automatically reloads if a spare is available. Tap the blue magazine or center it briefly to restock. You can carry two spares.
+- **Resupply** defaults to **Personal**. For a shared pickup, the host can select **Printed station**. [Print one supply square](https://realm-ar.vercel.app/station.html) and place it where everyone can safely see it. Once you have room for a spare, aim at the square briefly or tap the blue magazine. The first successful claim starts a 3.3-second cooldown for the whole room. This optional square is independent of player detection.
 - The grenade above **Aim** throws a pulse with a two-second fuse. Keep your opponent in view until it lands. A pulse can affect a plate or a visible, linked opponent. The shield is available in multiplayer.
 - Keyboard controls are Space to fire, B to change fire mode, Q for sights, R to reload, G for a pulse and S for the shield.
 
@@ -41,7 +44,9 @@ See the [research, timing comparison and test procedure](live/HANDLING.md).
 
 Only play in a clear area with the consent of everyone in view. Friend practice and Face mode compare visible faces with a temporary face reference on each phone. Upright readings before and after the directed tilt must match, and the same face cannot occupy two local slots. Camera images and face measurements stay local. The app clears its reference when the round ends, when you rescan or when you leave. Choose Plates for practice without face matching.
 
-You can fire while searching. Misses spend ammunition. Green corners mark the current visible target. Blue allies cannot take friendly fire. In Face mode, both the face and the part under the sight need to be visible. A clear face above cover can qualify even if the whole shirt is hidden. If you see **Face only**, the body model is unavailable or still loading. Lookalikes, photos, reflections, poor light, distance, occlusion and fast movement can cause errors.
+You can fire while searching. Misses spend ammunition. Green corners mark the current visible target. Blue allies cannot take friendly fire. In **Face + body**, first get a clear view of the linked player. A visible face can score even when the body is hidden. Amber **TRACK** means the camera is still following visible parts of that player after losing the face. Aim at the visible detail. The full rectangle does not count as a hit.
+
+The camera can follow a torso, sleeve or hand for up to 2.2 seconds from the last clear match, or about one second for a small detail the body model misses. An isolated hand cannot start a new lock. After losing the player, bring the face back into view. If you see **Face only**, the body model is unavailable or still loading. Lookalikes, photos, reflections, poor light, distance, occlusion and fast movement can cause errors.
 
 See [research, implementation plan and field checks](live/PLAYER-MATCHING.md) and [model details](live/MODEL.md).
 

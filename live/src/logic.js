@@ -1,18 +1,18 @@
 import {fullHealth,profile,stock,canCollect,collect,startReload,pulse,eligible,advance} from '../public/weapons.js'
 import {maxAge} from '../public/player.js'
 import {seats,protocol,badgeProtocol,validTime,enemies,canLink,winner} from '../public/rules.js'
-import {badgeMaxAge} from '../public/badge.js'
+import {badgeMaxAge,stationAge} from '../public/badge.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:seats.length}
 function spawn(p){
  return {...p,...stock(),hp:fullHealth,impact:null,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
 }
 export function setup(players){
- return {mode:'duel',minutes:3,teams:false,points:[0,0],roster:0,linking:false,focus:null,tilt:0,
+ return {mode:'duel',minutes:3,teams:false,station:false,restockAt:0,points:[0,0],roster:0,linking:false,focus:null,tilt:0,
   players:players.map((key,i)=>spawn({id:seats[i],key,name:seats[i],team:i%2,seen:0,ready:false,links:[],paired:false})),
   start:0,end:0,done:false,expiry:0,kill:null,final:null}
 }
 const no=error=>({ok:false,error}),yes={ok:true}
-const validConfig=a=>validTime(a.minutes)&&['duel','royale'].includes(a.mode)&&typeof a.teams==='boolean'
+const validConfig=a=>validTime(a.minutes)&&['duel','royale'].includes(a.mode)&&typeof a.teams==='boolean'&&(a.station===undefined||typeof a.station==='boolean')
 export function validateAction(r,id,a){
  if(!a||!Number.isFinite(a.t))return no('Invalid packet')
  const p=r.players.find(q=>q.key===id),host=p&&p===r.players[0],lobby=!r.start&&!r.linking
@@ -54,7 +54,10 @@ export function validateAction(r,id,a){
  const cycling=p.reload>0&&a.t<p.reload
  const ammo=p.reload&&!cycling?gun.capacity:p.ammo
  if(a.op==='shield'&&a.t>=p.next)return yes
- if(a.op==='collect'&&canCollect(p,a.t))return yes
+ if(a.op==='collect'&&canCollect(p,a.t)){
+  if(r.station&&(a.t<r.restockAt||!Number.isInteger(a.age)||a.age<0||a.age>stationAge))return no('Inactive')
+  return yes
+ }
  if(a.op==='throw'&&!cycling&&(!p.throwAt||a.t>=p.throwAt+pulse.cooldown))return yes
  const busy=p.throwAt&&a.t<p.throwAt+pulse.lock
  if(a.op==='reload'&&!busy&&!cycling&&p.spares&&ammo<gun.capacity)return yes
@@ -90,6 +93,7 @@ export function applyAction(state,id,a){
  const r={...state,points:[...state.points],players:state.players.map(q=>({...q,links:[...q.links]}))}
  let p=r.players.find(q=>q.key===id),t=a.t
  if(a.op==='settings'||a.op==='create'){
+  if(a.station!==undefined)r.station=a.station
   r.mode=a.mode||'duel';r.minutes=a.minutes||3;r.teams=!!a.teams
   if(a.op==='create'){
    r.expiry=t+3600000
@@ -123,7 +127,7 @@ export function applyAction(state,id,a){
   r.players=r.players.map(q=>spawn({...q,ready:false}));r.expiry=t+3600000
  }
  if(a.op==='start'){
-  r.linking=false;r.start=t+3300;r.end=r.start+r.minutes*60000
+  r.restockAt=0;r.linking=false;r.start=t+3300;r.end=r.start+r.minutes*60000
   r.expiry=r.end+600000;r.players=r.players.map(spawn)
  }
  if(r.start&&!r.done){
@@ -136,7 +140,7 @@ export function applyAction(state,id,a){
   if(a.op==='shield'){p.shield=t+2300;p.next=t+10000;p.seq=a.seq}
   const gun=profile(p?.weapon)
   if(a.op==='throw'){p.blastAt=t+pulse.fuse;p.throwAt=t;p.seq=a.seq}
-  if(a.op==='collect'){collect(p,gun,t);p.seq=a.seq}
+  if(a.op==='collect'){collect(p,gun,t);if(r.station)r.restockAt=p.restock;p.seq=a.seq}
   if(a.op==='reload'){startReload(p,gun,t);p.seq=a.seq}
   if(a.op==='fire'){
    advance(p,t,gun.interval);p.seq=a.seq;p.shot++

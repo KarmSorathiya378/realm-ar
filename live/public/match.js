@@ -1,3 +1,4 @@
+import {followPlayer} from './continuity.js'
 import {choose,identify,visiblePlayer} from './player.js'
 
 // Classic worker: TensorFlow, WASM and weights are all served by this origin.
@@ -79,17 +80,33 @@ export async function loadMatcher(){
   }
   return tf.tensor3d(data,[h,width,3],'int32')
  }
+ const W=256,H=144,follow=followPlayer(W,H)
  let detailPass=0,zoomNext=true,detailMatch=false
- return async({rgba,w,h,reference,compact,tilt=0,stage},foreground)=>{
+ return async({rgba,w,h,reference,compact,tilt=0,stage,time,version},foreground)=>{
   const input=tf.tidy(()=>tf.tensor3d(new Uint8Array(rgba.buffer),[h,w,4],'int32').slice([0,0,0],[h,w,3]))
   let detail,body
   // Segment the very same frame in parallel. Neither an occupied worker
   // nor the first shader compilation should stall the face comparison.
-  const W=256,H=144
+  let image
+  if(!reference)follow.reset()
   if(reference){
+   image=new Uint8Array(W*H)
    const small=new Uint8ClampedArray(W*H*4)
    const dest=new Uint32Array(small.buffer),source=new Uint32Array(rgba.buffer)
    for(let v=0;v<H;v++)for(let u=0;u<W;u++)dest[v*W+u]=source[Math.floor((v+.5)*h/H)*w+Math.floor((u+.5)*w/W)]
+   // A box filter keeps the same corner recognizable when the camera
+   // moves by a fraction of a mask pixel between detections.
+   for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+    const cy=Math.max(1,Math.min(h-2,Math.floor((y+.5)*h/H)))
+    const cx=Math.max(1,Math.min(w-2,Math.floor((x+.5)*w/W)))
+    const at=(cy*w+cx)*4
+    let sum=0
+    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+     const p=at+4*(j*w+i)
+     sum+=rgba[p]+rgba[p+1]*2+rgba[p+2]
+    }
+    image[y*W+x]=sum/36
+   }
    body=foreground(small,W,H)
   }
   try{
@@ -123,11 +140,13 @@ export async function loadMatcher(){
    }
    if(!detail&&faces?.length)zoomNext=true
    detailMatch=false
-   if(!faces)return {status:'multiple'}
+   if(!faces){follow.reset();return {status:'multiple'}}
    const result=reference?identify(faces,reference):choose(faces,null)
-   if(result.status!=='single')return result
-   detailMatch=!!detail
+   if(!reference)return result
+   detailMatch=result.status==='single'&&!!detail
    const mask=body&&await Promise.race([body,new Promise(ok=>setTimeout(()=>ok(null),25))])
+   const partial=follow.observe({target:result.id,face:result.face,faces:faces.length,mask,image,time,version})
+   if(result.status!=='single')return partial.matched?partial:result
    const player=visiblePlayer(result.face,faces,mask,W,H)
    player.target=result.id
    if(!mask)player.faceOnly=true

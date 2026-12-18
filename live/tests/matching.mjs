@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import './continuity.mjs'
 import {acquire,choose,identify,duplicate,visiblePlayer,stillVisible,maxAge} from '../public/player.js'
 import {onPart} from '../public/visible.js'
 import {createTracker} from '../public/tracker.js'

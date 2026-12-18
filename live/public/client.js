@@ -1,4 +1,5 @@
 import {cueState,protocol,badgeProtocol,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel} from './rules.js'
+import {supplyStation} from './supply.js'
 import {onBadge} from './badge.js'
 import {damageCounter,drawAmount,combatMotion,drawPulse} from './combat.js'
 import {pulse,canCollect,fullHealth,profile,weapons,trigger,recoil,reloadTime} from './weapons.js'
@@ -13,6 +14,7 @@ const paths={rounds:'M7 18V7L10 2L13 7V18ZM6 21H14M16 9L18 5L20 9V18H16M15 21H21
 const icon=id=>'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(b=>b.innerHTML=icon(b.dataset.icon))
 for(let id of ['sound','shield','reload'])$(id).innerHTML=icon(id)
+let station=null
 const damage=damageCounter(),motion=combatMotion()
 const sound=soundBank(),scene=observeScene(),fxShots=effects()
 const {tone,unlock}=sound
@@ -37,7 +39,11 @@ const arsenal=Object.values(weapons)
 function chooseWeapon(next){
  gun=next
  const id=gun.id
+ $('weaponIndex').textContent='0'+(arsenal.indexOf(gun)+1)+' / 0'+arsenal.length
  $('showcase').src='/'+id+'.webp'
+ if(!matchMedia('(prefers-reduced-motion: reduce)').matches)$('showcase').animate([
+  {transform:'translateX(6%) scale(.96)',opacity:.2},{transform:'none',opacity:1}
+ ],{duration:240,easing:'ease-out'})
  $('showcase').alt=gun.name+' '+gun.type
  $('steppers').innerHTML=arsenal.map(g=>'<i class="'+(g===gun?'selected':'')+'"></i>').join('')
  $('className').textContent=gun.type
@@ -102,6 +108,7 @@ $('aim').onlostpointercapture=e=>{
 }
 $('aim').onclick=e=>{if(e.detail===0)toggleAim()}
 function clearEffects(){
+ station?.reset()
  release();triggerClock.reset();spray.clear();damage.clear();scopeInput=null
  scene.reset();fxShots.clear();render?.clear();aim(false)
  ads=sway=pitch=lastFrame=shotVisual=0;pendingShot=false
@@ -118,6 +125,7 @@ function startSampling(){
  },85)
 }
 function stopCamera(){
+ station?.stop();station=null
  clearInterval(posePulse)
  clearEffects();sound.stop()
  cameraReady=false;tracker?.stop();tracker=null
@@ -149,9 +157,9 @@ function leave(){
  room=null;preview=false;clock=0;seq=0
  if(location.search)history.replaceState({},'',location.pathname)
 }
-const consent='Use a private space with everyone’s consent. Face matching runs on this phone. No images or face data are sent. References clear after the round.'
+const consent='Use a private space with everyone’s consent. Face and body tracking runs on your phone. Images and tracking data stay local and clear after play.'
 const badgeConsent='Wear your assigned badge with the complete square visible. Camera frames stay on your phone. Play in a clear, private space.'
-$('help').onclick=()=>popup('How to play','<p>Play in landscape. Create a room and share the code. Pick a time limit, teams or free for all, and one life or respawns. In Teams, tap a team name to switch sides.</p><p>'+consent+' Keep phones below your chin. When your name comes up, face the other cameras and follow your tilt cue. Everyone else keeps you centered.</p><p>Keep your face visible. Aim at the marked player and hold Fire. Blue teammates are protected. Tap Aim on the left for sights. Tap the blue magazine or center it to restock. The pulse above Aim lands after two seconds. Keep your opponent in view. Tap Auto at the top right to switch to single shots. The circular arrow reloads. Pause opens the standings.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
+$('help').onclick=()=>popup('How to play','<p>Play in landscape. Create a room and share the code. Pick a time limit, teams or free for all, and one life or respawns. In Teams, tap a team name to switch sides.</p><p>'+consent+' Keep phones below your chin. When your name comes up, face the other cameras and follow your tilt cue. Everyone else keeps you centered.</p><p>Keep the linked player in view. Amber TRACK means the camera can still see part of their body after losing their face. Aim at the visible part and hold Fire. If you lose the lock, bring their face back into view. Blue teammates are protected. Tap Aim on the left for sights. Tap the blue magazine or center it to restock. The pulse above Aim lands after two seconds. Keep your opponent in view. Tap Auto at the top right to switch to single shots. The circular arrow reloads. Pause opens the standings.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
 let socket=null,session='',retryTimer=0,attempts=0,activeCode=''
 function drop(){
  clearTimeout(retryTimer)
@@ -266,7 +274,7 @@ function receive(r){
    sound.play('armor',.46)
   }
   if(lastHP>me.hp)hurt()
-  if(!me.hp&&lastHP){motion.clear();damage.clear();tracker?.clear();targets=[];release();unconfirmed=[];aim(false);reloadAt=0}
+  if(!me.hp&&lastHP){station?.reset();motion.clear();damage.clear();tracker?.clear();targets=[];release();unconfirmed=[];aim(false);reloadAt=0}
   if(paused&&panel.querySelector('.board'))panel.querySelector('.board').outerHTML=board(room)
   if(me.reload&&!reloadAt&&me.reload>r.t&&me.hp)animateReload(!me.ammo,me.reload)
   if(!me.reload&&reloadAt&&me.ammo===gun.capacity&&!unconfirmed.length)reloadAt=0
@@ -277,16 +285,16 @@ function receive(r){
 }
 
 function settings(r={}){
- return '<div class=ruleset><label>Battle<select id=teams><option value=0>Free for all</option><option value=1 '+(r.teams?'selected':'')+'>Teams · 3v3 max</option></select></label><label>Lives<select id=mode><option value=duel>Respawns</option><option value=royale '+(r.mode==='royale'?'selected':'')+'>One life</option></select></label><label>Minutes<input type=number inputmode=numeric id=minutes min=1 max='+maxMinutes+' step=1 value='+(r.minutes||3)+'></label></div>'
+ return '<div class=ruleset><label>Battle<select id=teams><option value=0>Free for all</option><option value=1 '+(r.teams?'selected':'')+'>Teams · 3v3 max</option></select></label><label>Lives<select id=mode><option value=duel>Respawns</option><option value=royale '+(r.mode==='royale'?'selected':'')+'>One life</option></select></label><label>Minutes<input type=number inputmode=numeric id=minutes min=1 max='+maxMinutes+' step=1 value='+(r.minutes||3)+'></label><label>Resupply<select id=restock><option value=local>Personal</option><option value=station '+(r.station?'selected':'')+'>Printed station</option></select></label></div>'
 }
 function readSettings(){
  const minutes=$('minutes').valueAsNumber
  if(!validTime(minutes)){error('Enter 1 to '+maxMinutes+' whole minutes.');$('minutes').focus();return null}
- return {minutes,teams:$('teams').value==='1',mode:$('mode').value}
+ return {minutes,station:$('restock').value==='station',teams:$('teams').value==='1',mode:$('mode').value}
 }
 function form(op,code=''){
  const create=op==='create'
- const trackingField='<label>Player detection<select id=tracking><option value=face>Face</option><option value=badges>Player badges</option></select></label>'
+ const trackingField='<label>Player detection<select id=tracking><option value=face>Face + body</option><option value=badges>Player badges</option></select></label>'
  popup(create?'Create room':'Join room','<div class="roomFields"><label>Call sign<input maxlength=12 id=name placeholder="Optional"></label>'+(create?trackingField:'<label>Room code<input id=code maxlength=6 autocapitalize=characters placeholder="6 characters"></label>')+'</div>'+(create?settings():'<p>Enter the code shown on the host’s screen.</p>')+loadout()+'<button class=hot id=go>'+(create?'Open lobby':'Join room')+' →</button>')
  setupLoadout()
  $('name').value=nickname
@@ -332,14 +340,14 @@ function updateLobby(){
  if(editing||!$('members'))return
  const mine=host(room)
  const badges=room.tracking==='badges'
- const key=JSON.stringify([room.temporary,room.players.map(a=>[a.id,a.name,a.ready,a.team]),cameraReady,room.mode,room.teams,room.minutes,online,badges])
+ const key=JSON.stringify([room.temporary,room.station,room.players.map(a=>[a.id,a.name,a.ready,a.team]),cameraReady,room.mode,room.teams,room.minutes,online,badges])
  if(lobbyKey===key)return
  lobbyKey=key
  $('roomSummary').textContent=modeTitle(room)+'  /  '+room.minutes+' MIN  /  '+room.players.length+' OF 6'
  $('members').innerHTML=room.players.map((a,i)=>{
   const movable=room.teams&&(mine||me.id===a.id&&room.players.filter(p=>p.team!==a.team).length<3)
   const tag=room.teams?teamNames[a.team]:profile(a.weapon).name
-  const badge=badges?'<span class=badgeLabel>'+a.id+'</span>':''
+  const badge=badges&&a.name!==a.id?'<span class=badgeLabel>'+a.id+'</span>':''
   return '<div class="seat '+(room.teams?'side'+a.team:'')+'"><strong>'+(i===0?'★ ':'')+a.name+(a.id===me.id?' · YOU':'')+'</strong>'+badge+'<small class="'+(a.ready?'lit':'')+'">'+(a.ready?'✓':'…')+'</small>'+(movable?'<button data-move="'+a.id+'" aria-label="Switch '+a.name+' team">'+tag+' ⇄</button>':'<b>'+tag+'</b>')+'</div>'
  }).join('')
  let swapping
@@ -357,6 +365,12 @@ function updateLobby(){
  const instructions=badges?'Your badge is '+me.id+'. '+badgeConsent:consent
  const roomWarning=mine&&room.temporary&&room.minutes>=5
  $('rule').textContent=cameraReady&&roomWarning?'Temporary room. Long matches may disconnect. Change the timer in Rules.':instructions
+ if(room.station){
+  const link=document.createElement('a')
+  link.textContent=' Print one shared supply station'
+  link.href='/station.html';link.target='_blank';link.rel='noopener';link.className='printStation'
+  $('rule').append(link)
+ }
  $('link').textContent=badges?'Link badges':'Link players'
  $('ready').hidden=cameraReady
  $('configure').hidden=!mine
@@ -656,7 +670,8 @@ function pairFrame(){
  display('direction',prompt);display('pairNote',note)
 }
 function clearCombat(){
- motion.clear();$('supply').hidden=true
+ station?.stop();station=null
+ motion.clear();$('supply').hidden=$('stationHint').hidden=true
  game.classList.remove('down','protected')
  $('elimination').hidden=$('feed').hidden=true
 }
@@ -676,10 +691,12 @@ function begin(){
   try{render=rig($('gl'))}catch(e){render=null;console.warn('3D view unavailable',e)}
  }
  clearEffects()
+ if(!preview&&!drill&&room.station)station=supplyStation()
  gun=profile(me.weapon||gun.id)
  render?.equip(gun.id)
  automatic=true;mode();unconfirmed=[]
  $('magazine').style.setProperty('--round',100/gun.capacity+'%')
+ $('game').dataset.weapon=gun.id
  $('capacity').textContent='/'+gun.capacity
  $('damage').style.opacity='0'
  $('ammoCue').hidden=true
@@ -768,7 +785,7 @@ function animateReload(empty,end=0){
 }
 function reload(){
  if(!ready()||ammoLeft()===gun.capacity||reloadAt||me.reload||throwing(now()))return
- if(!me.spares){message('Collect the blue magazine',960);return}
+ if(!me.spares){message(station?'Find the supply station':'Collect the blue magazine',960);return}
  if(drill&&!drill.reload(now()))return
  if(!drill&&!send('reload'))return
  animateReload(false)
@@ -785,7 +802,10 @@ $('pulse').onclick=launch
 function collectMagazine(){
  const t=now()
  if(!ready()||!canCollect(me,t)||$('supply').hidden||!hasCamera())return
- if(!(drill?drill.pickup(t):send('collect')))return
+ const age=station?.age(performance.now())
+ if(station&&(age==null||room.restockAt>t))return
+ if(!(drill?drill.pickup(t):send('collect',null,age)))return
+ station?.reset()
  motion.claim(t);$('supply').hidden=true
  if(drill){
   if(me.reload&&!reloadAt)animateReload(true)
@@ -803,7 +823,14 @@ function specials(t,active){
  const label=ms>0?String(Math.ceil(ms/1000)):'1'
  const badge=$('pulse').querySelector('small')
  if(badge.textContent!==label)badge.textContent=label
- const drop=motion.supply(active&&t>=room.start&&canCollect(me,t)&&!reloadAt,t)
+ const available=active&&t>=room.start&&canCollect(me,t)&&!reloadAt
+ const cooling=station&&room.restockAt>t
+ const drop=station?available&&!cooling&&hasCamera()?station.read(cam,w,h,performance.now()):null:motion.supply(available,t)
+ if(station){
+  const hint=$('stationHint')
+  hint.hidden=!available||!!drop
+  if(!hint.hidden)display('stationHint',station.failed?'Station unavailable':cooling?'Resupply in '+Math.ceil((room.restockAt-t)/1000)+'s':'Find the supply station')
+ }else $('stationHint').hidden=true
  const pickup=$('supply')
  pickup.hidden=!drop
  if(drop){
@@ -989,8 +1016,12 @@ function renderPlayers(t,ray){
  if(status!=='single')return
  const x=a.x*w,y=a.y*h,bottom=a.bottom*h
  const tagX=Math.min(w-62,Math.max(62,x))
- const tagY=Math.max(54,y-Math.min(85,(bottom-y)*.6)-10)
- const color=ally?'#74baff':p?.shield>t?'#72ebff':!preview&&t-hit<150?'#ff9f52':'#41e3af'
+ // Keep the name clear of the sight and the rising damage counter,
+ // even when the only visible detail is a hand close to the reticle.
+ const labelY=Math.max(58,y-13)
+ const central=Math.abs(tagX-w*.5-h*.066)<50+h*.08
+ const tagY=central&&labelY>h*.29&&labelY<h*.55+20?h*.29:labelY
+ const color=ally?'#74baff':p?.shield>t?'#72ebff':!preview&&t-hit<150?'#ff9f52':a.follow?'#ffce78':'#41e3af'
  ctx.save()
  // Bracket just the measured region. Avoid covering the player's movement.
  const length=Math.min(13,Math.max(4,a.width*w*.21),(bottom-y)*.42)
@@ -1009,10 +1040,13 @@ function renderPlayers(t,ray){
  const crowded=y<tagY+8
  const tx=crowded?Math.min(w-62,Math.max(62,x+(x>w*.5?-1:1)*(a.width*w*.59+69))):tagX
  ctx.translate(tx,tagY)
- ctx.fillStyle='#090e1aaa';ctx.fillRect(-48,-19,96,21)
- ctx.font='14px Barlow';ctx.textAlign='center';ctx.fillStyle='white'
- const name=drill?.friend?'FRIEND':ally?'ALLY · '+p.name:p?.name
- ctx.fillText(preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):name,0,-4,89)
+ ctx.fillStyle='#080c10cb'
+ ctx.beginPath();ctx.moveTo(-48,-19);ctx.lineTo(42,-19);ctx.lineTo(48,-13);ctx.lineTo(48,1);ctx.lineTo(-48,1);ctx.fill()
+ ctx.fillStyle=color;ctx.fillRect(-48,-19,2,20)
+ ctx.font='bold 14px Barlow';ctx.textAlign='center';ctx.fillStyle='white'
+ const name=preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):drill?.friend?'FRIEND':ally?'ALLY · '+p.name:p.name
+ const mode=a.follow?' · TRACK':a.faceOnly?' · FACE ONLY':''
+ ctx.fillText(name.toUpperCase()+mode,0,-4,87)
  ctx.fillStyle=color;if(!local)ctx.fillRect(-48,1,96*p.hp/fullHealth,2)
  ctx.restore()
  if(preview)return

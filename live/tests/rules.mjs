@@ -65,7 +65,7 @@ function arena(mode='duel',teams=false,n=6,minutes=7){
  play(n,'join',{},false)
  play(1,'fire',{target:'Nova'},false)
  time=room.start
- return {play,get r(){return room},eliminate(i,j){for(let k=0;k<5;k++)play(i,'fire',{target:seats[j]})},
+ return {play,get r(){return room},eliminate(i,j){for(let k=0;k<18;k++)play(i,'fire',{target:seats[j]})},
  finish(){time=room.end;play(0,'tick')}}
 }
 for(const mode of ['duel','royale']){
@@ -76,7 +76,7 @@ for(const mode of ['duel','royale']){
  }
  play(1,'shield')
  play(0,'fire',{target:'Echo'})
- assert.equal(a.r.players[1].hp,100)
+ assert.equal(a.r.players[1].hp,350)
  play(0,'fire',{target:'Echo'},false,15)
  play(1,'tick',{},true,2400)
  a.eliminate(0,1)
@@ -86,15 +86,15 @@ for(const mode of ['duel','royale']){
  assert.equal(a.r.done,false)
  for(const op of ['shield','reload','fire'])play(1,op,{},false)
  play(1,'tick',{},true,3400)
- assert.equal(a.r.players[1].hp,mode==='royale'?0:100)
+ assert.equal(a.r.players[1].hp,mode==='royale'?0:350)
  play(2,'leave')
  play(3,'fire',{target:'Blaze'})
- assert.equal(a.r.players.find(p=>p.id==='Blaze').hp,80)
+ assert.equal(a.r.players.find(p=>p.id==='Blaze').hp,330)
  a.finish()
  assert.equal(L.isGameOver(a.r).winner,'Nova')
  play(1,'reset',{},false)
  play(0,'reset')
- assert.ok(a.r.players.every(q=>!q.ready&&!q.paired&&q.hp===100&&q.deaths===0))
+ assert.ok(a.r.players.every(q=>!q.ready&&!q.paired&&q.hp===350&&q.deaths===0))
  console.log('Six-player '+mode+', clock, protected shots, deaths, leave and rematch OK')
 }
 const teams=arena('royale',true,6,30)
@@ -125,7 +125,7 @@ assert.equal(winner(tied.r),null)
 const migrated=arena('duel',false,3)
 migrated.play(0,'leave')
 migrated.play(2,'fire',{target:'Echo'})
-assert.equal(migrated.r.players[0].hp,80)
+assert.equal(migrated.r.players[0].hp,330)
 migrated.play(2,'leave')
 assert.equal(migrated.r.done,true)
 migrated.play(1,'reset')

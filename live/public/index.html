@@ -4,15 +4,27 @@
 <header><div class=brand><svg viewBox="0 0 48 38" width="44"><path fill="currentColor" d="M0 34 16 4H46L36 23H26l7 11H21L11 17h19l2-4H21L10 34Z"/></svg> REALM <i>AR</i></div>
 <div class=row><button id=fullscreen aria-label="Full screen"><svg width="21" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button><button id=sound aria-label="Toggle sound"></button><button id=help aria-label="How to play">?</button></div></header>
 <section id=menu>
-<div class=kicker><em></em> CAMERA ARENA &nbsp; / &nbsp; 2–6 PLAYERS</div>
-<h1>REALM<span>.</span></h1>
-<div class=buttons>
-<button id=create class=hot><b data-icon=users></b>Create room <b data-icon=arrow></b></button>
-<button id=join><b data-icon=code></b>Join room <b data-icon=arrow></b></button>
-<button id=train><b data-icon=fire></b>Solo practice <b data-icon=arrow></b></button>
-<button id=practice><b data-icon=play></b>Camera check <b data-icon=arrow></b></button>
-</div></section>
-<footer><div><i></i> LIVE CAMERA ARENA</div><div id=record>2–6 PLAYERS</div></footer>
+ <div id=armory>
+  <div class=heading><h1>Loadout</h1><div id=steppers aria-label="Selected weapon"></div></div>
+  <div class=display>
+   <button id=previous aria-label="Previous weapon">‹</button>
+   <img id=showcase alt="" draggable=false>
+   <button id=next aria-label="Next weapon">›</button>
+  </div>
+  <div class=specs><div><small id=className></small><strong id=modelName></strong></div>
+   <div><small>Damage</small><b id=power></b></div>
+   <div><small>Rounds</small><b id=rounds></b></div>
+   <div><small>RPM</small><b id=rate></b></div>
+  </div>
+ </div>
+ <div class=buttons>
+  <div class=arenaTitle><svg viewBox="0 0 72 55" fill="none" aria-hidden="true"><path fill="#79eeff" d="M3 9l28 12 5 10 5-10L69 9 50 33 36 44 22 33Z"/><path fill="#2573fb" d="M9 21l19 8 8 9 8-9 19-8-17 20-10 8-10-8Z"/><path fill="#fff" d="M36 5l8 9-8 10-8-10Z"/></svg><div><strong>Camera arena</strong><small>2–6 players</small></div></div>
+  <button id=create class=hot><b data-icon=users></b>Create room <b data-icon=arrow></b></button>
+  <button id=join><b data-icon=code></b>Join room <b data-icon=arrow></b></button>
+  <button id=train><b data-icon=fire></b>Solo practice <b data-icon=arrow></b></button>
+  <button id=practice><b data-icon=play></b>Camera check <b data-icon=arrow></b></button>
+ </div>
+</section>
 </main>
 <section id=game hidden>
 <video id=cam autoplay muted playsinline></video>
@@ -33,16 +45,17 @@
 <div id=feed hidden aria-live=polite></div>
 <section hidden id=elimination><div id=killer></div><strong id=deathTitle></strong><div id=revive></div><button id=showBoard>Standings</button></section>
 <div id=bottom>
- <div id=health></div>
- <button id=weapon aria-label="Change firing mode">
-  <span id=weaponIcon></span>
-  <span id=gunLabel><b id=weaponName></b><span id=fireMode></span></span>
-  <span id=ammo></span>
-  <span id=magFill></span>
- </button>
+ <div id=life class=meter><strong id=health></strong><div class=rail><div id=hpFill></div></div></div>
+ <div id=magazine class=meter><div class=counter><strong id=ammo></strong><small id=capacity></small></div><div class=rail><div id=magFill></div></div></div>
+ <div id=spares></div><button id=supply hidden aria-label="Collect one magazine"><svg viewBox="0 0 24 24" width=26 height=26 fill="currentColor"><path d="M4 4h13l4 2-4 2H4zm0 6h13l4 2-4 2H4zm0 6h13l4 2-4 2H4z"/></svg></button>
+ <div id=ammoCue hidden></div>
 </div>
-<button class=round id=leftFire aria-label="Left fire"></button>
-<button class=round id=aim aria-label="Aim down sights" aria-pressed=false></button><button class=round id=shield aria-label="Shield"></button><button class=round id=reload aria-label=Reload></button><button class=round id=fire aria-label=Fire></button>
+<button class=round id=aim aria-label="Aim down sights" aria-pressed=false>Aim</button>
+<button class=round id=pulse aria-label="Throw pulse"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.6" stroke-linejoin="round"><path d="M8 7V4h7l5 6M12 7v1M5 14a7 7 0 1 0 14 0 7 7 0 1 0-14 0M6 12h12M6 16h12M10 8v12M14 8v12"/></svg><small></small></button>
+<button class=round id=shield aria-label="Shield"></button>
+<button class=round id=reload aria-label=Reload></button>
+<button class=round id=fire aria-label=Fire>Fire</button>
+<button id=weapon aria-label="Change firing mode"><b id=weaponName></b><span id=fireMode></span></button>
 </section>
 <section id=rotate><svg viewBox="0 0 100 78" fill="none" stroke="currentColor" stroke-width="4"><rect x="8" y="16" width="84" height="48" rx="8"/><path d="M82 33v14M22 9Q47 -5 76 9M22 69Q47 83 76 69"/></svg><h2>Turn your phone</h2><p>Play in landscape. If the screen stays upright, turn on auto-rotate.</p><button id=rotateStart class=hot>Enter full screen</button></section><dialog id=panel></dialog><output hidden id=toast></output>
 <script type=module src="/client.js"></script></body></html>

@@ -79,7 +79,7 @@ export async function loadMatcher(){
   }
   return tf.tensor3d(data,[h,width,3],'int32')
  }
- let detailPass=0,zoomNext=false
+ let detailPass=0,zoomNext=true,detailMatch=false
  return async({rgba,w,h,reference,compact,tilt=0,stage},foreground)=>{
   const input=tf.tidy(()=>tf.tensor3d(new Uint8Array(rgba.buffer),[h,w,4],'int32').slice([0,0,0],[h,w,3]))
   let detail,body
@@ -95,30 +95,38 @@ export async function loadMatcher(){
   try{
    const motionOnly=!reference&&stage==='tilt'
    let faces=await find(input,0,w,h,320,reference?6:1,motionOnly)
-   const small=faces?.length===1&&!reference&&choose(faces,null).status==='closer'
-   if(faces&&(small||!faces.length)&&(!reference||!compact||++detailPass%2===1)){
+   const small=faces?.length===1&&(reference?faces[0].pixels<23:choose(faces,null).status==='closer')
+   if(faces&&(small||!faces.length)&&(!reference||!compact||detailMatch||++detailPass%2===1)){
     // Search a smaller square on the next miss to catch distant
     // faces near the reticle. Keep at most two detection passes.
     const zoom=reference&&zoomNext
-    const width=Math.min(w,zoom?Math.round(h*.67):h),left=Math.floor((w-width)/2)
+    const width=Math.min(w,zoom?Math.round(h*.5):h),left=Math.floor((w-width)/2)
     const top=zoom?Math.floor((h-width)/2):0
     // An upright face must be sampled the same way during setup and play.
     const roll=motionOnly?tilt*17:0,angle=roll*Math.PI/180
     detail=roll?straighten(rgba,w,h,width,left,angle):input.slice([top,left,0],[zoom?width:h,width,3])
-    const retry=await find(detail,left,w,h,zoom?224:256,reference?6:1,motionOnly,top)
-    if(reference&&retry)zoomNext=retry.length?!!zoom:!zoom
+    const retry=await find(detail,left,w,h,zoom?288:256,reference?6:1,motionOnly,top)
+    if(reference&&retry)zoomNext=retry.length&&retry[0].pixels>=23?!!zoom:!zoom
     if(roll&&retry)for(const f of retry){
      const u=(f.x-.5)*w,v=(f.y-.5)*h
      f.x=.5+(Math.cos(angle)*u-Math.sin(angle)*v)/w
      f.y=.5+(Math.sin(angle)*u+Math.cos(angle)*v)/h
      f.roll+=roll
     }
+    // Keep a second person seen outside the crop in the ambiguity and
+    // body checks. Only replace the small face if the centers coincide.
+    if(reference&&small&&retry?.length){
+     const f=faces[0]
+     if(!retry.some(g=>Math.abs(f.x-g.x)<.45*(f.w+g.w)&&Math.abs(f.y-g.y)<.45*(f.h+g.h)))retry.push(f)
+    }
     if(!small||!retry||retry.length)faces=retry
    }
-   if(!detail&&faces?.length)zoomNext=false
+   if(!detail&&faces?.length)zoomNext=true
+   detailMatch=false
    if(!faces)return {status:'multiple'}
    const result=reference?identify(faces,reference):choose(faces,null)
    if(result.status!=='single')return result
+   detailMatch=!!detail
    const mask=body&&await Promise.race([body,new Promise(ok=>setTimeout(()=>ok(null),25))])
    const player=visiblePlayer(result.face,faces,mask,W,H)
    player.target=result.id

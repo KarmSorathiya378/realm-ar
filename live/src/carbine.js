@@ -52,7 +52,7 @@ function tubeSight(g,m){
 }
 
 export function carbine(root,m,compact=false){
- if(compact)m={...m,bronze:m.blue,sand:m.dark}
+ if(compact)m={...m,bronze:m.blue,sand:m.blue,frame:m.blue}
  const accent=compact?m.ice:m.ember
 
  const g=group(root),mag=group(root),bolt=group(root),port=group(root,.039,.014,.032)

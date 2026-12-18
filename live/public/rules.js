@@ -38,4 +38,4 @@ export function winner(r){
  const delta=!a.count?-1:!b.count?1:r.mode==='royale'?a.alive-b.alive||a.score-b.score||a.hp-b.hp:a.score-b.score
  return delta?delta>0?a.name:b.name:null
 }
-export const timeLabel=seconds=>Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')
+export const timeLabel=seconds=>String(Math.floor(seconds/60)).padStart(2,'0')+':'+String(seconds%60).padStart(2,'0')

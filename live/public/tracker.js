@@ -148,9 +148,10 @@ export function createTracker(matching=false,badges=false){
   if(matching&&!reference&&!enroll)return {status:'search'}
   if(!running&&t-started>=(matching?50:76)&&video.currentTime!==previousFrame){
    const compact=reduced&&!enroll
-   // Keep face sampling geometry identical to setup. Changing resolution
-   // mid-round can shift a small face enough to lose its association.
-   const W=matching?576:(reduced?193:257)
+   // Retain more source pixels for distant faces. The detector still
+   // downsamples to its fixed inference size, while the landmark and
+   // descriptor crops use the original detail. Badges keep their own scale.
+   const W=matching?(badges||enroll?576:Math.min(compact?704:800,Math.max(576,video.videoWidth))):(reduced?193:257)
    const H=matching?Math.max(160,Math.round(W*h/w)):(reduced?113:161)
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
    try{

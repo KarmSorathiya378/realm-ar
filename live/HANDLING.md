@@ -1,6 +1,18 @@
 # REALM weapon and control study
 
-17 December 2026
+## Landscape revision, 18 December 2026
+
+The indoor recording shows a blue loadout with a side view, a cyan SMG and red damage feedback. The outdoor recording shows two camera perspectives, an open-sight pistol, 350 HP, 17 rounds, 23-point damage steps, a throw, a magazine pickup and a tilted reload. Each phone renders its own perspective. The split screen and the recording app controls belong to the edit.
+
+The [current balance table](../README.md#play) uses those visible counts. The 225 ms pistol interval and roughly two-second reload are estimates. The rifle and SMG keep their previous cadences. A full-health knockout without shields now takes 16 hits with P17, 18 with R7 or 24 with V9. Aim is on the left and Fire is on the right. Tap the top-right weapon name to switch fire mode.
+
+Pickups follow local camera movement. Without a shared depth map, the game avoids displaying meter distances. The pulse checks visibility at detonation. In Face mode a recognizable linked face must remain visible. A hidden opponent cannot be located from an isolated hand. The camera check shows general body segmentation and cannot establish identity.
+
+For a device check, try all three weapons in Plates. Compare the sights, partial and empty reloads and low-ammo colors. Collect a magazine by aiming, then by tapping. With two phones, link a player, fire once, check that both devices agree on 327 HP for a P17 hit, then cover the target before the next pulse lands. Confirm that the hidden target takes no damage. Test both one life and respawns.
+
+## Earlier rifle and SMG study, 17 December 2026
+
+The remaining notes describe the earlier 100 HP build and its original control positions.
 
 ## What changed the most
 

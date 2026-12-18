@@ -1,10 +1,10 @@
-import {profile,reloadTime,eligible,advance} from '../public/weapons.js'
+import {fullHealth,profile,stock,canCollect,collect,startReload,pulse,eligible,advance} from '../public/weapons.js'
 import {maxAge} from '../public/player.js'
 import {seats,protocol,badgeProtocol,validTime,enemies,canLink,winner} from '../public/rules.js'
 import {badgeMaxAge} from '../public/badge.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:seats.length}
 function spawn(p){
- return {...p,hp:100,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
+ return {...p,...stock(),hp:fullHealth,impact:null,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
 }
 export function setup(players){
  return {mode:'duel',minutes:3,teams:false,points:[0,0],roster:0,linking:false,focus:null,tilt:0,
@@ -54,8 +54,12 @@ export function validateAction(r,id,a){
  const cycling=p.reload>0&&a.t<p.reload
  const ammo=p.reload&&!cycling?gun.capacity:p.ammo
  if(a.op==='shield'&&a.t>=p.next)return yes
- if(a.op==='reload'&&!cycling&&ammo<gun.capacity)return yes
- if(a.op==='fire'&&ammo&&!cycling&&eligible(p,a.t,gun.interval)){
+ if(a.op==='collect'&&canCollect(p,a.t))return yes
+ if(a.op==='throw'&&!cycling&&(!p.throwAt||a.t>=p.throwAt+pulse.cooldown))return yes
+ const busy=p.throwAt&&a.t<p.throwAt+pulse.lock
+ if(a.op==='reload'&&!busy&&!cycling&&p.spares&&ammo<gun.capacity)return yes
+ const blast=a.op==='burst'&&p.blastAt&&a.t>=p.blastAt&&a.t<=p.blastAt+900
+ if(blast||a.op==='fire'&&ammo&&!cycling&&!busy&&eligible(p,a.t,gun.interval)){
   if(a.target==null)return yes
   const q=r.players.find(q=>q.id===a.target)
   if(q?.hp&&enemies(r,p,q)&&p.paired&&q.paired&&p.links.includes(q.id)&&
@@ -126,20 +130,27 @@ export function applyAction(state,id,a){
   for(const q of r.players){
    if(q.reload&&t>=q.reload){q.reload=0;q.ammo=profile(q.weapon).capacity}
    if(q.respawn&&t>=q.respawn){
-    q.respawn=0;q.hp=100;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0;q.by=null
+    Object.assign(q,stock());q.respawn=0;q.hp=fullHealth;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0;q.by=null
    }
   }
   if(a.op==='shield'){p.shield=t+2300;p.next=t+10000;p.seq=a.seq}
   const gun=profile(p?.weapon)
-  if(a.op==='reload'){p.reload=t+reloadTime(gun,p.ammo);p.seq=a.seq}
+  if(a.op==='throw'){p.blastAt=t+pulse.fuse;p.throwAt=t;p.seq=a.seq}
+  if(a.op==='collect'){collect(p,gun,t);p.seq=a.seq}
+  if(a.op==='reload'){startReload(p,gun,t);p.seq=a.seq}
   if(a.op==='fire'){
    advance(p,t,gun.interval);p.seq=a.seq;p.shot++
-   if(!--p.ammo)p.reload=t+gun.empty
+   if(!--p.ammo)startReload(p,gun,t)
+  }
+  if(a.op==='burst'){p.blastAt=0;p.seq=a.seq}
+  if(a.op==='fire'||a.op==='burst'){
    const q=r.players.find(u=>u.id===a.target&&u!==p&&u.hp&&u.shield<=t)
    if(q){
-    q.hp=Math.max(0,q.hp-gun.damage)
+    const damage=Math.min(a.op==='burst'?pulse.damage:gun.damage,q.hp)
+    p.impact={seq:a.seq,target:q.id,damage,t}
+    q.hp-=damage
     if(!q.hp){
-     p.score++;p.streak++;r.points[p.team]++;q.streak=0;q.deaths++;q.by=p.name;q.reload=0
+     p.score++;p.streak++;r.points[p.team]++;q.streak=0;q.deaths++;q.by=p.name;q.reload=q.blastAt=0
      r.kill={n:(r.kill?.n||0)+1,from:p.name,to:q.name,t}
      if(r.mode!=='royale')q.respawn=t+3000
     }

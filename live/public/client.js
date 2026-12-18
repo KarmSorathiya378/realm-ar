@@ -1,6 +1,7 @@
 import {cueState,protocol,badgeProtocol,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel} from './rules.js'
 import {onBadge} from './badge.js'
-import {profile,weapons,trigger,recoil,reloadTime} from './weapons.js'
+import {damageCounter,drawAmount,combatMotion,drawPulse} from './combat.js'
+import {pulse,canCollect,fullHealth,profile,weapons,trigger,recoil,reloadTime} from './weapons.js'
 import {observeScene} from './scene.js'
 import {onTorso} from './pose.mjs'
 import {effects} from './effects.js'
@@ -11,8 +12,8 @@ const $=id=>document.getElementById(id)
 const paths={rounds:'M7 18V7L10 2L13 7V18ZM6 21H14M16 9L18 5L20 9V18H16M15 21H21',aim:'M4 9V5h4m8 0h4v4m0 6v4h-4m-8 0H4v-4 M12 7a5 5 0 1 1-.01 0 M12 11v2',cross:'M5 5L19 19M19 5L5 19',pause:'M8 5V19 M16 5V19',arrow:'M4 12h16m-6-6 6 6-6 6',play:'M6 3v18l14-9Z',users:'M11 11a4 4 0 1 0-1 0Z M2 21v-2q0-5 8-5t8 5v2 M17 3q6 4 0 8 M19 15q4 1 3 6',code:'M4 4h16v16H4z M8 12h8 M12 8l4 4-4 4',sound:'M2 9h5l6-5v16l-6-5H2Z M16 8q4 4 0 8 M19 5q7 7 0 14',mute:'M2 9h5l6-5v16l-6-5H2Z M16 9l6 6m0-6-6 6',shield:'M12 2 3 6v7q2 6 9 9 7-3 9-9V6Z',reload:'M21 12a9 9 0 1 1-3-7l3 3 M21 2v6h-6',fire:'M12 4a8 8 0 1 1-.01 0M12 1v6m0 10v6M1 12h6m10 0h6M12 11v2'}
 const icon=id=>'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>'
 document.querySelectorAll('[data-icon]').forEach(b=>b.innerHTML=icon(b.dataset.icon))
-for(let id of ['sound','aim','shield','reload','fire'])$(id).innerHTML=icon(id)
-for(const id of ['leftFire','fire'])$(id).innerHTML=icon('rounds')
+for(let id of ['sound','shield','reload'])$(id).innerHTML=icon(id)
+const damage=damageCounter(),motion=combatMotion()
 const sound=soundBank(),scene=observeScene(),fxShots=effects()
 const {tone,unlock}=sound
 $('sound').onclick=()=>{$('sound').innerHTML=icon(sound.toggle()?'mute':'sound');tone()}
@@ -25,34 +26,53 @@ let hit,noticeUntil,reloadAt,sway=0,targets=[],lastHP,lastCountdown
 const spray=recoil()
 const triggerClock=trigger(shoot)
 let reloadDuration=0,emptyReload=false,automatic=true,fireInput=null,scopeInput=null
-let gun=weapons.r7,unconfirmed=[],aimSince=0,lastHaptic=-Infinity
+let gun=weapons.p17,unconfirmed=[],aimSince=0,lastHaptic=-Infinity
 const labels={}
 function display(id,value){
  if(labels[id]===value)return
  labels[id]=value
  $(id).textContent=value
 }
-try{gun=profile(localStorage.realmGun)}catch{}
-function silhouette(id){
- const d=id==='v9'?'M5 12H16V9H50V6H53V2H63V6H65V9H80V12L99 7H103V25L99 26L96 17L80 19H69L66 33H57L59 22H51L47 35L37 33L40 20H16V16H5Z':'M2 12H15V10H28L31 5H34V9H55V6H58V2H67V6H70V8H83V11H91L99 8H108V26H103L90 17H80L76 32H68L70 21H62L59 34L48 31L51 19H30V16H15V15H2Z'
- return '<svg viewBox="0 0 110 38" aria-hidden="true"><path fill="currentColor" d="'+d+'"/><path opacity=".6" stroke="#141922" stroke-width="2" d="M24 13h7m2 0h7m2 0h7"/></svg>'
+const arsenal=Object.values(weapons)
+function chooseWeapon(next){
+ gun=next
+ const id=gun.id
+ $('showcase').src='/'+id+'.webp'
+ $('showcase').alt=gun.name+' '+gun.type
+ $('steppers').innerHTML=arsenal.map(g=>'<i class="'+(g===gun?'selected':'')+'"></i>').join('')
+ $('className').textContent=gun.type
+ $('modelName').textContent=gun.name
+ $('power').textContent=gun.damage
+ $('rounds').textContent=gun.capacity
+ $('rate').textContent=Math.round(60000/gun.interval)
+ for(const v of arsenal)$(v.id)?.setAttribute('aria-pressed',String(v===gun))
+ try{localStorage.realmGun=id}catch{}
 }
+try{if(localStorage.realmGun)gun=profile(localStorage.realmGun)}catch{}
+chooseWeapon(gun)
+function cycle(step){
+ chooseWeapon(arsenal[(arsenal.indexOf(gun)+step+arsenal.length)%arsenal.length])
+}
+$('previous').onclick=()=>cycle(-1)
+$('next').onclick=()=>cycle(1)
+let swipe
+$('showcase').onpointerdown=e=>{swipe=e.clientX;e.target.setPointerCapture(e.pointerId)}
+$('showcase').onpointerup=e=>{if(Math.abs(e.clientX-swipe)>35)cycle(e.clientX<swipe?1:-1)}
 function loadout(){
- return '<div class=loadout role=group aria-label="Choose weapon">'+Object.values(weapons).map(g=>
-  '<button type=button id="'+g.id+'" aria-pressed="'+(gun===g)+'">'+silhouette(g.id)+'<b>'+g.name+' '+g.type+'</b><small>'+Math.round(60000/g.interval)+' RPM</small></button>'
+ return '<div class="loadout arsenal" role=group aria-label="Choose weapon">'+arsenal.map(g=>
+  '<button type=button id="'+g.id+'" aria-pressed="'+(gun===g)+'"><img alt="" src="/'+g.id+'.webp"><b>'+g.name+' '+g.type+'</b><small>'+Math.round(60000/g.interval)+' RPM</small></button>'
  ).join('')+'</div>'
 }
 function setupLoadout(){
- for(const g of Object.values(weapons))$(g.id).onclick=()=>{
-  gun=g
-  for(const v of Object.values(weapons))$(v.id).setAttribute('aria-pressed',String(v===gun))
-  try{localStorage.realmGun=gun.id}catch{}
- }
+ for(const g of arsenal)$(g.id).onclick=()=>chooseWeapon(g)
+}
+function lockLoadout(value){
+ for(const g of arsenal)if($(g.id))$(g.id).disabled=value
 }
 function ammoLeft(){return Math.max(0,me.ammo-(drill?0:unconfirmed.length))}
 function release(){
  held=false;fireInput=null;triggerClock.release()
- $('fire').classList.remove('pressed');$('leftFire').classList.remove('pressed')
+ $('fire').classList.remove('pressed')
 }
 function mode(){
  $('fireMode').textContent=automatic?'AUTO':'SINGLE'
@@ -67,7 +87,7 @@ function aim(value){
  aiming=!!(value&&render)
  $('aim').setAttribute('aria-pressed',String(aiming))
 }
-function toggleAim(){if(playing&&!preview&&!paused&&!reloadAt&&me.hp>0)aim(!aiming)}
+function toggleAim(){if(playing&&!preview&&!paused&&!reloadAt&&me.hp>0&&!throwing(now()))aim(!aiming)}
 $('aim').onpointerdown=e=>{
  if(scopeInput!==null||!playing||paused||reloadAt)return
  scopeInput=e.pointerId;aimSince=performance.now()
@@ -82,7 +102,7 @@ $('aim').onlostpointercapture=e=>{
 }
 $('aim').onclick=e=>{if(e.detail===0)toggleAim()}
 function clearEffects(){
- release();triggerClock.reset();spray.clear();scopeInput=null
+ release();triggerClock.reset();spray.clear();damage.clear();scopeInput=null
  scene.reset();fxShots.clear();render?.clear();aim(false)
  ads=sway=pitch=lastFrame=shotVisual=0;pendingShot=false
 }
@@ -131,7 +151,7 @@ function leave(){
 }
 const consent='Use a private space with everyone’s consent. Face matching runs on this phone. No images or face data are sent. References clear after the round.'
 const badgeConsent='Wear your assigned badge with the complete square visible. Camera frames stay on your phone. Play in a clear, private space.'
-$('help').onclick=()=>popup('How to play','<p>Play in landscape. Create a room and share the code. Pick a time limit, teams or free for all, and one life or respawns. In Teams, tap a team name to switch sides.</p><p>'+consent+' Keep phones below your chin. When your name comes up, face the other cameras and follow your tilt cue. Everyone else keeps you centered.</p><p>Keep your face visible. Aim at the marked player and hold Fire. Blue teammates are protected. Tap the weapon to change firing mode, the circular arrow to reload, or pause to see standings.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
+$('help').onclick=()=>popup('How to play','<p>Play in landscape. Create a room and share the code. Pick a time limit, teams or free for all, and one life or respawns. In Teams, tap a team name to switch sides.</p><p>'+consent+' Keep phones below your chin. When your name comes up, face the other cameras and follow your tilt cue. Everyone else keeps you centered.</p><p>Keep your face visible. Aim at the marked player and hold Fire. Blue teammates are protected. Tap Aim on the left for sights. Tap the blue magazine or center it to restock. The pulse above Aim lands after two seconds. Keep your opponent in view. Tap Auto at the top right to switch to single shots. The circular arrow reloads. Pause opens the standings.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
 let socket=null,session='',retryTimer=0,attempts=0,activeCode=''
 function drop(){
  clearTimeout(retryTimer)
@@ -233,8 +253,20 @@ function receive(r){
     if(tracked?.expires>=performance.now())fxShots.opponentShot(performance.now())
    }
   }
+  const before=old.players.find(q=>q.id===me.id)
+  if(before&&me.hp&&before.hp&&before.restock!==me.restock&&me.restock&&!paused)gotMagazine()
+  for(const q of r.players){
+   if(q.id!==me.id&&q.throwAt&&q.throwAt!==old.players.find(v=>v.id===q.id)?.throwAt&&!paused){
+    sound.play('rifle1',.3,{rate:.56,cutoff:1200,delay:Math.max(0,(q.throwAt+pulse.fuse-r.t)/1000)})
+   }
+  }
+  const impact=me.impact
+  if(!paused&&impact&&impact.seq!==before?.impact?.seq&&damage.record(impact,r.t)){
+   hit=r.t
+   sound.play('armor',.46)
+  }
   if(lastHP>me.hp)hurt()
-  if(!me.hp&&lastHP){tracker?.clear();targets=[];release();unconfirmed=[];aim(false);reloadAt=0}
+  if(!me.hp&&lastHP){motion.clear();damage.clear();tracker?.clear();targets=[];release();unconfirmed=[];aim(false);reloadAt=0}
   if(paused&&panel.querySelector('.board'))panel.querySelector('.board').outerHTML=board(room)
   if(me.reload&&!reloadAt&&me.reload>r.t&&me.hp)animateReload(!me.ammo,me.reload)
   if(!me.reload&&reloadAt&&me.ammo===gun.capacity&&!unconfirmed.length)reloadAt=0
@@ -265,12 +297,12 @@ function form(op,code=''){
   let token=epoch
   nickname=$('name').value.replace(/[^a-z0-9 _-]/gi,'')
   try{localStorage.realmName=nickname}catch{}
-  $('go').disabled=$('r7').disabled=$('v9').disabled=true
+  $('go').disabled=true;lockLoadout(true)
   try{
    const r=await rpc({op,name:nickname,weapon:gun.id,...config,tracking:$('tracking')?.value,code:$('code')?.value.trim().toUpperCase()})
    if(epoch!==token)return
    room=r;clock=r.t-Date.now();me=r.players.find(p=>p.id===r.me);lobby()
-  }catch(e){if(token===epoch){error(e.message);$('go').disabled=$('r7').disabled=$('v9').disabled=false}}
+  }catch(e){if(token===epoch){error(e.message);$('go').disabled=false;lockLoadout(false)}}
  }
 }
 $('create').onclick=()=>form('create');$('join').onclick=()=>form('join')
@@ -358,7 +390,8 @@ async function startRange(){
  unlock()
  if(!stream||stream.getVideoTracks()[0]?.readyState!=='live'){
   stopCamera()
-  for(const id of ['backyard','platesMode','friendMode','r7','v9'])$(id)?.setAttribute('disabled','')
+  lockLoadout(true)
+  for(const id of ['backyard','platesMode','friendMode'])$(id)?.setAttribute('disabled','')
   try{
    const motion=window.DeviceMotionEvent
    gyro=!friend&&!!motion
@@ -409,9 +442,9 @@ function pauseRange(){
    if(!hasCamera()){error('Camera paused. Return to the browser and tap Resume.');return}
   }
   const delta=now()-pausedAt
-  drill.shift(delta);room.start=me.start;room.end=me.end
+  motion.shift(delta);drill.shift(delta);room.start=me.start;room.end=me.end
   if(reloadAt)reloadAt+=delta
-  if(reloadAt)sound.reload(reloadDuration,emptyReload,now()-reloadAt)
+  if(reloadAt)sound.reload(reloadDuration,emptyReload,now()-reloadAt,gun.id==='p17')
   paused=false;panel.close()
  }
  popup('Paused','<button id=resume class=hot>Resume</button><button id=restart>Restart</button><button id=quit>Exit practice</button>',resume)
@@ -441,7 +474,7 @@ fx.onpointermove=e=>{
  if(!drill||!drag||e.pointerId!==drag.id)return
  const dx=(drag.x-e.clientX)/h,dy=(drag.y-e.clientY)/h
  const gain=1-ads*.42
- drill.aim(dx*gain,dy*gain);nudge(dx,dy)
+ drill.aim(dx*gain,dy*gain);motion.move(dx*gain,dy*gain);nudge(dx,dy)
  drag.x=e.clientX;drag.y=e.clientY
 }
 fx.onlostpointercapture=()=>drag=null
@@ -588,7 +621,7 @@ function pairFrame(){
  if(a.status==='confirm')prompt='Hold still…'
  if(a.status==='tilt'){
   prompt=group?(progress.phase==='center'?'Centered · waiting for cameras':'Waiting for '+name+' to tilt '+side):'Ask your friend to tilt '+side
-  if(!group)note='Tilt toward their '+side.toLowerCase()+' shoulder and hold briefly.'
+  if(!group)note='Tilt about 15° toward their '+side.toLowerCase()+' shoulder and hold.'
  }
  if(a.status==='return'){prompt='Now straighten up';note='Keep the face centered to finish linking.'}
  if(a.status==='slow'||a.status==='restarting')prompt='Adjusting tracking…'
@@ -610,7 +643,7 @@ function pairFrame(){
   display('poseCue',center?'HOLD STILL':turn?(side==='LEFT'?'↶  LEFT':'RIGHT  ↷'):'STRAIGHTEN')
   display('pairStatus',(center?progress.ready:turn?progress.turned:seen)+' / '+progress.count)
   prompt=center?'Look at the cameras':turn?'Tilt your head '+side:'Look straight ahead'
-  note=center?'Stay upright. Keep your phone below your chin.':repeat?'A camera missed the movement. Repeat the tilt and straighten.':turn?'Tilt toward your '+side.toLowerCase()+' shoulder until the cue changes.':'Hold still for the final check.'
+  note=center?'Stay upright. Keep your phone below your chin.':repeat?'A camera missed the movement. Repeat the tilt and straighten.':turn?'Tilt about 15° toward your '+side.toLowerCase()+' shoulder and hold.':'Hold still for the final check.'
  }else if(locked){
   prompt='Linked to '+name
   note='Waiting for the other cameras.'
@@ -623,7 +656,8 @@ function pairFrame(){
  display('direction',prompt);display('pairNote',note)
 }
 function clearCombat(){
- game.classList.remove('down')
+ motion.clear();$('supply').hidden=true
+ game.classList.remove('down','protected')
  $('elimination').hidden=$('feed').hidden=true
 }
 function begin(){
@@ -631,11 +665,11 @@ function begin(){
  endPairing();clearCombat()
  if(!preview&&tracker)tracker.play()
  if(drill){
-  clock=0;me=Object.assign(drill.state,{hp:100,next:0,shield:0})
+  clock=0;me=Object.assign(drill.state,{hp:fullHealth,next:0,shield:0})
   room={players:[me],start:me.start,end:me.end,mode:'range'}
  }else if(preview){
   clock=0
-  me={name:'You',hp:100,ammo:gun.capacity,score:0}
+  me={name:'You',hp:fullHealth,ammo:gun.capacity,score:0}
   room={players:[me],start:now(),end:Infinity,mode:'check'}
  }
  if(!preview&&render===undefined){
@@ -645,7 +679,10 @@ function begin(){
  gun=profile(me.weapon||gun.id)
  render?.equip(gun.id)
  automatic=true;mode();unconfirmed=[]
- $('weaponIcon').innerHTML=silhouette(gun.id)
+ $('magazine').style.setProperty('--round',100/gun.capacity+'%')
+ $('capacity').textContent='/'+gun.capacity
+ $('damage').style.opacity='0'
+ $('ammoCue').hidden=true
  $('weaponName').textContent=gun.name
  $('aim').hidden=!render
  panel.close();$('home').hidden=true;game.hidden=false
@@ -656,7 +693,7 @@ function begin(){
  trackingState='';$('info').hidden=true
  $('exit').innerHTML=icon(preview?'cross':'pause')
  $('exit').setAttribute('aria-label',preview?'Close camera':'Pause')
- lastHP=100;playing=true;paused=false;held=false;hit=reloadAt=noticeUntil=lastCountdown=0;targets=[];resize()
+ lastHP=me.hp;playing=true;paused=false;held=false;hit=reloadAt=noticeUntil=lastCountdown=0;targets=[];resize()
  startSampling()
  $('notice').textContent='';labels.score=undefined;display('score',preview?'CAMERA CHECK':'')
 }
@@ -693,8 +730,8 @@ function combatUI(t,sec){
  const out=!me.hp
  const alive=room.players.filter(q=>q.hp).length
  const teams=room.teams?teamStats(room):[]
- const stats=room.mode==='royale'?'   /   '+alive+' ALIVE':'   /   '+me.score+' KO'
- display('score',room.teams?'EMBER '+teams[0].score+'    '+timeLabel(sec)+'    '+teams[1].score+' FROST':timeLabel(sec)+stats)
+ const stats=room.mode==='royale'?'   ·   '+alive+' ALIVE':'   ·   '+me.score+' KO'
+ display('score',timeLabel(sec)+(room.teams?'   ·   '+teams[0].score+' – '+teams[1].score:stats))
  game.classList.toggle('down',out)
  $('elimination').hidden=!out
  if(out){
@@ -727,22 +764,90 @@ function animateReload(empty,end=0){
  emptyReload=empty;reloadDuration=reloadTime(gun,empty?0:1)
  reloadAt=end?end-reloadDuration:now()
  aim(false);spray.clear()
- if(!paused)sound.reload(reloadDuration,empty,Math.max(0,now()-reloadAt))
+ if(!paused)sound.reload(reloadDuration,empty,Math.max(0,now()-reloadAt),gun.id==='p17')
 }
 function reload(){
- if(!ready()||ammoLeft()===gun.capacity||reloadAt||me.reload||!ammoLeft())return
+ if(!ready()||ammoLeft()===gun.capacity||reloadAt||me.reload||throwing(now()))return
+ if(!me.spares){message('Collect the blue magazine',960);return}
  if(drill&&!drill.reload(now()))return
  if(!drill&&!send('reload'))return
  animateReload(false)
+}
+function throwing(t){return !!me.throwAt&&t-me.throwAt<pulse.lock}
+function launch(){
+ const t=now()
+ if(!ready()||reloadAt||me.reload||!hasCamera()||me.throwAt&&t-me.throwAt<pulse.cooldown)return
+ if(!(drill?drill.launch(t):send('throw')))return
+ release();aim(false)
+ sound.play('reload',.37,{skip:.26,duration:.16,rate:1.18})
+}
+$('pulse').onclick=launch
+function collectMagazine(){
+ const t=now()
+ if(!ready()||!canCollect(me,t)||$('supply').hidden||!hasCamera())return
+ if(!(drill?drill.pickup(t):send('collect')))return
+ motion.claim(t);$('supply').hidden=true
+ if(drill){
+  if(me.reload&&!reloadAt)animateReload(true)
+  gotMagazine()
+ }
+}
+function gotMagazine(){
+ tone(820,1350,.19)
+ message('+1 MAGAZINE',670)
+}
+$('supply').onclick=collectMagazine
+function specials(t,active){
+ const ms=me.throwAt?me.throwAt+pulse.cooldown-t:0
+ $('pulse').disabled=ms>0||!!reloadAt
+ const label=ms>0?String(Math.ceil(ms/1000)):'1'
+ const badge=$('pulse').querySelector('small')
+ if(badge.textContent!==label)badge.textContent=label
+ const drop=motion.supply(active&&t>=room.start&&canCollect(me,t)&&!reloadAt,t)
+ const pickup=$('supply')
+ pickup.hidden=!drop
+ if(drop){
+  pickup.style.left=cx+drop.x*h+'px'
+  pickup.style.top=cy+drop.y*h+'px'
+  pickup.style.setProperty('--progress',drop.hold*360+'deg')
+  if(drop.hold===1)collectMagazine()
+ }
+ const flight=motion.travel(t,me.throwAt,pulse.fuse)
+ if(!flight||!active)return 0
+ drawPulse(plates,w,h,flight,pulse.fuse)
+ if(flight.age>=pulse.fuse&&!flight.spent&&me.blastAt){
+  motion.spend()
+  sound.play('rifle1',.65,{rate:.54,cutoff:1550})
+  const {x,y}=flight
+  // Recheck visibility at impact. A previous sighting can never authorize
+  // damage to a hidden player. Only one linked opponent may be tagged.
+  const tx=.5+x*h/w,ty=.5+y
+  const tag=hasCamera()&&tx>0&&tx<1&&ty>0&&ty<1?tracker?.tag(cam,w,h,tx,ty):null
+  if(drill){
+   const result=drill.fire(t,{x,y},!!tag,true)
+   if(result?.points){
+    damage.record({damage:result.points,seq:me.shots,target:me.index,t},t)
+    hit=t
+   }
+  }else{
+   const rival=room.players.find(q=>q.id===tag?.target)
+   if(rival?.hp&&enemies(room,me,rival))send('burst',rival.id,tag.age)
+   else send('burst')
+  }
+ }
+ return Math.min(1,flight.age/pulse.lock)
 }
 function shield(){
  if(drill||!ready()||me.next>now())return
  send('shield')
  tone(180,800,.42,.09)
 }
+let clearHurt
 function hurt(){
- $('damage').style.transition='none';$('damage').style.opacity=1
- setTimeout(()=>{$('damage').style.transition='opacity .5s';$('damage').style.opacity=0},70)
+ const overlay=$('damage')
+ clearTimeout(clearHurt)
+ overlay.style.transition='none';overlay.style.opacity=Math.min(.98,.57+.48*(1-me.hp/fullHealth))
+ clearHurt=setTimeout(()=>{overlay.style.transition='opacity .58s';overlay.style.opacity='0'},90)
  sound.play('armor',.69);navigator.vibrate?.(30)
 }
 function shoot(stamp){
@@ -752,7 +857,7 @@ function shoot(stamp){
   return false
  }
  if(drill)drill.tick(t)
- if(me.reload||reloadAt||!ammoLeft())return false
+ if(me.reload||reloadAt||!ammoLeft()||throwing(t))return false
  const sight=ads*ads*(3-2*ads)
  const ray=spray.sample(stamp,sight)
  let kind='miss'
@@ -776,7 +881,7 @@ function shoot(stamp){
   if(!result)return false
   if(result.points){
    kind=drill.friend?'player':'plate'
-   if(!drill.friend)message((result.center?'BULLSEYE  ':'')+'+'+result.points,440)
+   damage.record({damage:result.points,seq:me.shots,target:me.index,t},t)
   }
  }
  spray.tap(stamp,gun)
@@ -786,11 +891,11 @@ function shoot(stamp){
  if(stamp-lastHaptic>=112){
   lastHaptic=stamp;navigator.vibrate?.(gun.id==='v9'?5:8)
  }
- if(kind!=='miss'){
+ if(kind!=='miss'&&(drill||kind==='shield')){
   if(kind!=='shield')hit=t
   sound.play(kind==='player'?'armor':'plate',kind==='player' ? .43 : .32,{delay:.029,rate:kind==='shield'?1.27:.98+Math.random()*.04})
  }
- if(drill&&!me.ammo)animateReload(true)
+ if(drill&&me.reload)animateReload(true)
  return true
 }
 function pullTrigger(source){
@@ -799,8 +904,8 @@ function pullTrigger(source){
  triggerClock.press(gun.interval,automatic)
 }
 $('shield').onpointerdown=shield;$('reload').onpointerdown=reload
-for(const id of ['fire','leftFire']){
- const button=$(id)
+{
+ const button=$('fire')
  button.onpointerdown=e=>{
   if(e.button!==0||fireInput!==null)return
   e.preventDefault();button.setPointerCapture(e.pointerId)
@@ -829,6 +934,7 @@ window.addEventListener('keydown',e=>{
  if(e.code==='KeyB')$('weapon').click()
  if(e.code==='KeyR')reload()
  if(e.code==='KeyS')shield()
+ if(e.code==='KeyG')launch()
 })
 window.addEventListener('keyup',e=>{if(e.code==='Space'&&fireInput==='key')release()})
 function line(x,y,u,v,color,width=2){
@@ -857,7 +963,7 @@ function showTracking(status){
  }
  const text={
   respawn:'Waiting for respawn',
-  search:preview?'Show one player in the camera':drill?'Looking for your friend':room?.tracking==='badges'?'Find an opponent’s badge':'Keep faces in view · lower phones',
+  search:preview?'Show one player in the camera':drill?'Looking for your friend':room?.tracking==='badges'?'Find an opponent’s badge':'Keep the player in view',
   confirm:'Finding player…',
   different:'No linked player in sight',
   multiple:preview?'Keep one person in view':room?.tracking==='badges'?'Duplicate badges in view':'Unclear match · move apart',
@@ -883,12 +989,13 @@ function renderPlayers(t,ray){
  if(status!=='single')return
  const x=a.x*w,y=a.y*h,bottom=a.bottom*h
  const tagX=Math.min(w-62,Math.max(62,x))
- const tagY=Math.max(81,y-Math.min(85,(bottom-y)*.6)-10)
+ const tagY=Math.max(54,y-Math.min(85,(bottom-y)*.6)-10)
  const color=ally?'#74baff':p?.shield>t?'#72ebff':!preview&&t-hit<150?'#ff9f52':'#41e3af'
  ctx.save()
  // Bracket just the measured region. Avoid covering the player's movement.
  const length=Math.min(13,Math.max(4,a.width*w*.21),(bottom-y)*.42)
  ctx.shadowColor='#071614';ctx.shadowBlur=3
+ ctx.globalAlpha=preview?1:.65
  for(const s of [-1,1]){
   for(const top of [true,false]){
    const bx=(top?a.x:a.hipX)*w+s*(top?a.width:a.hipWidth)*w*.59
@@ -897,25 +1004,18 @@ function renderPlayers(t,ray){
    line(bx,by,bx,by+(top?length:-length),color,2)
   }
  }
- ctx.shadowBlur=0
+ ctx.shadowBlur=0;ctx.globalAlpha=1
  // Move the label to the side if it would overlap the tracked pixels.
  const crowded=y<tagY+8
  const tx=crowded?Math.min(w-62,Math.max(62,x+(x>w*.5?-1:1)*(a.width*w*.59+69))):tagX
  ctx.translate(tx,tagY)
- ctx.fillStyle='#101518da';ctx.fillRect(-58,-22,116,23)
- ctx.font='16px Barlow';ctx.textAlign='center';ctx.fillStyle='white'
+ ctx.fillStyle='#090e1aaa';ctx.fillRect(-48,-19,96,21)
+ ctx.font='14px Barlow';ctx.textAlign='center';ctx.fillStyle='white'
  const name=drill?.friend?'FRIEND':ally?'ALLY · '+p.name:p?.name
- ctx.fillText(preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):a.faceOnly?name+' · FACE ONLY':name,0,-6,107)
- ctx.fillStyle=color;ctx.fillRect(-58,1,116*(local?1:p.hp/100),3)
+ ctx.fillText(preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):name,0,-4,89)
+ ctx.fillStyle=color;if(!local)ctx.fillRect(-48,1,96*p.hp/fullHealth,2)
  ctx.restore()
  if(preview)return
- if(drill?.friend&&t-hit<395){
-  const age=(t-hit)/395
-  ctx.save();ctx.font='bold 23px Teko';ctx.textAlign='center'
-  ctx.shadowBlur=3;ctx.shadowColor='#10151d';ctx.fillStyle='#fff8d8';ctx.globalAlpha=1-age*age
-  ctx.fillText('+100',Math.max(32,Math.min(w-32,x+a.width*w*.59+30)),y+9-age*17)
-  ctx.restore()
- }
  if(!local)fxShots.opponent(ctx,performance.now(),a,w,h)
  targets=[targetFor(a,p,ray)]
  if(ally)targets[0].inside=false
@@ -954,7 +1054,7 @@ function draw(t){
  if(step){
   const {dx,dy}=step
   if(drill&&!drill.friend&&!drag)drill.aim(dx,dy)
-  fxShots.move(dx,dy);nudge(dx,dy)
+  fxShots.move(dx,dy);motion.move(dx,dy);nudge(dx,dy)
  }
  const destination=aiming&&!reloadAt?1:0
  ads+=Math.sign(destination-ads)*Math.min(Math.abs(destination-ads),dt/(aiming?gun.raise:115))
@@ -966,11 +1066,12 @@ function draw(t){
  if(tracker&&active)renderPlayers(t,ray)
  else if(!active)$('info').hidden=true
  if(pendingShot){shotVisual=stamp-6;pendingShot=false}
- const pose=active&&render?render(w,h,stamp,shotVisual,progress,sway,sight,scene.light,pitch,plate,ray,emptyReload):null
+ const toss=specials(t,active)
+ const pose=active&&render?render(w,h,stamp,shotVisual,progress,sway,sight,scene.light,pitch,plate,ray,emptyReload,toss):null
  if(active){
   const origin=pose?.muzzle||{x:cx+scale*.06,y:cy+scale*.13}
   // Behind the optic the barrel is occluded. Keep the flash beneath the lens housing.
-  if(sight>.65)origin.y=Math.min(origin.y,cy+.059*h)
+  if(sight>.65)origin.y=Math.min(origin.y,cy+(gun.id==='p17'?.025:.059)*h)
   fxShots.draw(sight>.65?plates:ctx,stamp,w,h,origin)
  }
  if(!active)return
@@ -981,21 +1082,22 @@ function draw(t){
  if(!reloadAt){
   for(let i=0;i<4;i++){
    ctx.save();ctx.translate(cx,cy);ctx.rotate(i*Math.PI/2)
-   ctx.globalAlpha=1-sight
-   line(7+kick*8,0,15+kick*8,0,color,1.8)
+   ctx.globalAlpha=(1-sight)*.88
+   line(5+kick*6,0,10+kick*6,0,color,1.55)
    if(t-hit>=22&&t-hit<145){
     ctx.globalAlpha=Math.min(1,(170-(t-hit))/56)
-    ctx.rotate(.785);line(9,0,19,0,'#ff652b',3)
+    ctx.rotate(.785);line(6,0,15,0,'#fff',2.2)
    }
    ctx.restore()
   }
-  if(sight>.88){
+  if(sight>.88&&gun.id!=='p17'){
    ctx.shadowColor='#ff2b0a';ctx.shadowBlur=8
    circle(cx,cy,3.5,'#ff33166b');circle(cx,cy,1.9,'#ff3214');circle(cx,cy,.85,'#fff2d7')
-  }else circle(cx,cy,1.75,color)
+  }else circle(cx,cy,1.35,color)
  }
  ctx.restore()
- if(me.shield>t){ctx.strokeStyle='#65eaff';ctx.lineWidth=12;ctx.strokeRect(0,0,w,h)}
+ drawAmount(ctx,w,h,damage.read(t))
+ game.classList.toggle('protected',me.shield>t)
 }
 function frame(){
  requestAnimationFrame(frame)
@@ -1011,16 +1113,20 @@ function frame(){
  if(pre>0&&pre!==lastCountdown){tone();lastCountdown=pre}
  if(drill)display('score',timeLabel(Math.max(0,sec))+'   /   '+me.score+' PTS')
  else combatUI(t,Math.max(0,sec))
- display('health',drill?me.hits+(me.hits===1?' HIT':' HITS'):'✚ '+me.hp)
- const count=ammoLeft()
- const remaining=reloadAt?Math.max(0,reloadDuration-(t-reloadAt)):0
- const label=remaining?(remaining/1000).toFixed(1)+'s':count+' / '+gun.capacity
- if(labels.ammo!==label||remaining){
-  display('ammo',label)
-  $('magFill').style.transform='scaleX('+(remaining?1-remaining/reloadDuration:count/gun.capacity)+')'
- }
- $('weapon').classList.toggle('low',count<=6&&!remaining)
- $('weapon').classList.toggle('loading',!!remaining)
+ display('health',drill?me.hits+(me.hits===1?' HIT':' HITS'):String(me.hp))
+ const fraction=drill?sec/60:me.hp/fullHealth
+ $('hpFill').style.transform='scaleY('+Math.max(0,Math.min(1,fraction))+')'
+ $('life').dataset.level=drill?'practice':fraction<.34?'critical':fraction<.8?'warn':''
+ const count=ammoLeft(),remaining=reloadAt?Math.max(0,reloadDuration-(t-reloadAt)):0
+ display('ammo',String(count))
+ const low=count<=Math.ceil(gun.capacity*.24)
+ $('magazine').dataset.level=!count?'critical':low?'warn':''
+ $('magFill').style.transform='scaleY('+count/gun.capacity+')'
+ display('spares','× '+me.spares)
+ const cue=remaining?'RELOADING':count===0?(me.spares?'RELOAD':'NO AMMO'):low?'LOW AMMO':''
+ display('ammoCue',cue)
+ $('ammoCue').hidden=!cue
+ $('ammoCue').classList.toggle('urgent',!count)
  const cd=Math.ceil((me.next-t)/1000)
  if(cd>0)$('shield').textContent=cd+'s';else if(!$('shield').firstElementChild)$('shield').innerHTML=icon('shield')
  if(!online&&!preview)$('notice').textContent='RECONNECTING'

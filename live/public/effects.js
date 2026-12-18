@@ -76,7 +76,7 @@ export function effects(){
   if(events.at(-1)?.born===null)events.pop()
   events.push({kind,aim,angle:rnd(0,TAU),born:null,panX,panY,debris,
    flame:flames[Math.floor(Math.random()*flames.length)],rx:ray.x,ry:ray.y,
-   size:rnd(.067,.096)*(weapon==='v9' ? .76 : 1)})
+   size:rnd(.067,.096)*(weapon==='p17' ? .64 : weapon==='v9' ? .76 : 1)})
  }
  function draw(g,t,w,h,muzzle){
   const cx=w/2,cy=h/2

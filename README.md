@@ -14,18 +14,28 @@ Your surroundings are the play space. Play in landscape for solo practice or hos
 
 ## Play
 
-- **Solo practice → Plates** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. Each magazine holds 30 rounds. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
-- **Solo practice → Friend** runs a 60-second drill with a consenting friend. Center their face and ask them to tilt toward the indicated shoulder, then straighten. Each hit earns 100 points.
+- **Solo practice → Plates** overlays moving steel plates on your camera view. Turn the phone or drag to aim. Use Center if a plate drifts out of reach. Hits near the center earn bonus points. The game tracks streaks, accuracy and your personal best. Pause freezes the timer. Tap × on the pause menu to resume.
+- **Solo practice → Friend** runs a 60-second drill with a consenting friend. Center their face and ask them to tilt about 15° toward the indicated shoulder, then straighten. Each hit earns 100 points.
 - **Camera check** previews general body detection without player matching or scoring.
 - **Create room** lets a host select 1–30 whole minutes, free for all or teams, and respawns or one life. Copy the invitation or share the six-character code. Other players choose **Join room**. Everyone plays in the same clear, private space.
 - **Lobby** shows the host with a star. Players may switch sides while space is available. The host can move people or swap two full teams’ members by tapping both team labels. Each team has up to three seats. The host can edit the timer and format in **Rules**.
-- **Link players** is available to the host once everyone has agreed and enabled their cameras. The roster then locks. Look toward the group while **Hold still** is displayed. When everyone has you centered, tilt toward the indicated shoulder. Return upright when **Straighten** appears. Keep your phone below your chin. If a camera misses the movement, repeat it. Other players keep your face in their guides with phones level. Everyone takes one turn. The host can return to the lobby to invite someone else or redo setup.
+- **Link players** is available to the host once everyone has agreed and enabled their cameras. The roster then locks. Look toward the group while **Hold still** is displayed. When everyone has you centered, tilt about 15° toward the indicated shoulder. Return upright when **Straighten** appears. Keep your phone below your chin. If a camera misses the movement, repeat it. Other players keep your face in their guides with phones level. Everyone takes one turn. The host can return to the lobby to invite someone else or redo setup.
 - **Player badges** is available under **Player detection** when creating a room. Print the six reusable badges from the lobby. Wear the badge shown beside your name and keep its white border clear. During linking, show that badge to the other cameras on your turn. During play, aim inside an opponent’s readable badge to tag them. A covered badge gives the opponent cover, even if you can see their face. The scanner runs locally without face recognition or model downloads. Give each seat its own badge pattern.
 - **Start match** begins a synchronized countdown. In respawns, a player who reaches zero HP returns after three seconds with 1.2 seconds of protection. In one life, eliminated players can follow the standings but cannot shoot, reload, shield or respawn. The last player or team wins. The clock can also end the match. Friendly fire is disabled.
 - **Standings** are accessible from pause and elimination. The clock keeps running. The next remaining player becomes host after a host leaves. The host can reopen the lobby after results. Each new round requires fresh camera consent and linking.
-- Choose the **R7 rifle** for the tube sight or the **V9 SMG** for faster bursts. The game remembers your selection for the next match. Both players can choose independently.
-- Hold either **Fire** button in Auto. Tap the bottom weapon strip to switch between Auto and Single. Tap the sight above right Fire to toggle aiming, or hold and release it for a quick look. The circular arrow reloads early. An empty magazine triggers a longer reload. The shield is available in multiplayer.
-- Keyboard controls are Space to fire, B to change fire mode, Q for sights, R to reload and S for shield.
+- **Loadout** lets each player swipe the preview or tap the arrows to choose a P17 pistol, an R7 rifle with a tube sight or a V9 SMG with a reflex sight. The selection is saved on this device.
+- Hold **Fire** on the right for automatic fire. Tap the weapon name at the top right to switch between Auto and Single. Tap **Aim** on the left to toggle the sight or hold it for a quick look. The left meter shows health in a match or hits in practice. The right meter shows rounds and spare magazines.
+- Tap the circular arrow to reload early. An empty magazine automatically reloads if a spare is available. Tap the blue magazine or center it briefly to restock. You can carry two spares.
+- The grenade above **Aim** throws a pulse with a two-second fuse. Keep your opponent in view until it lands. A pulse can affect a plate or a visible, linked opponent. The shield is available in multiplayer.
+- Keyboard controls are Space to fire, B to change fire mode, Q for sights, R to reload, G for a pulse and S for the shield.
+
+| Loadout | Rounds | Damage per hit | Shot interval | Partial / empty reload |
+| --- | ---: | ---: | ---: | ---: |
+| P17 | 17 | 23 | 225 ms | 1.92 / 2.14 s |
+| R7 | 30 | 20 | 85 ms | 1.68 / 2.10 s |
+| V9 | 30 | 15 | 67 ms | 1.48 / 1.80 s |
+
+A player starts with 350 HP. Damage numbers add up for consecutive confirmed hits on the same player. Practice displays points instead. The [weapon table](live/public/weapons.js) controls the local and multiplayer timings.
 
 See the [research, timing comparison and test procedure](live/HANDLING.md).
 
@@ -37,7 +47,7 @@ See [research, implementation plan and field checks](live/PLAYER-MATCHING.md) an
 
 ## Camera and rendering
 
-The game requests the rear camera and processes the visible crop on the device. Frame-to-frame motion estimates move the plates and short-lived shot effects with the scene. The weapon follows phone movement and responds to the brightness, color and direction of light sampled from the video. On low-detail surfaces, solo practice can use the phone's gyroscope when available. Drag and Center work independently of motion permission.
+The game requests the rear camera and processes the visible crop on the device. Frame-to-frame motion estimates move the plates, personal magazine pickups, pulse and short-lived shot effects with the scene. The weapon follows phone movement and responds to the brightness, color and direction of light sampled from the video. On low-detail surfaces, solo practice can use the phone's gyroscope when available. Drag and Center work independently of motion permission.
 
 These are short-term estimates. Fast pans, low light and blank walls can cause drift. There is no persistent 3D room scan, shared spatial map, wall collision or depth occlusion. The live video remains visible throughout play. No prerecorded play space is bundled.
 

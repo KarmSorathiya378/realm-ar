@@ -91,16 +91,17 @@ export function soundBank(){
   source.start(at,offset+skip,size)
  }
  function shot(remote=false,position=0,id='r7'){
-  const smg=id==='v9'
-  play('rifle'+round++%3,remote ? .35 : smg ? .59 : .73,{
-   rate:(smg?1.21:.965)+Math.random()*.052,pan:remote?position:.05,cutoff:remote?2650:0,channel:remote?1:0
+  const smg=id==='v9',pistol=id==='p17'
+  play('rifle'+round++%3,remote ? .35 : pistol ? .72 : smg ? .59 : .73,{
+   duration:pistol?.44:Infinity,rate:(pistol?1.105:smg?1.21:.965)+Math.random()*.052,pan:remote?position:.05,cutoff:remote?2650:0,channel:remote?1:0
   })
+  if(pistol&&!remote)play('reload',.31,{skip:1.01,duration:.115,delay:.046,rate:1.24})
   if(!remote&&(!smg||round%2))play('brass',.095,{pan:.66,delay:.32+Math.random()*.11,rate:(smg?1.08:.88)+Math.random()*.17})
  }
  // Keep metallic transients at natural pitch. Stretch the gaps between them.
- function reload(duration,empty,elapsed=0){
-  const beats=[[0,.03,.26],[.30,.225,.19],[.52,.39,.14],[.68,.51,.28]]
-  if(empty)beats.push([1,.745,.28])
+ function reload(duration,empty,elapsed=0,pistol=false){
+  const beats=pistol?[[0,.156,.19],[.28,.285,.21],[.6,.56,.12],[.73,.697,.23]]:[[0,.03,.26],[.30,.225,.19],[.52,.39,.14],[.68,.51,.28]]
+  if(empty)beats.push([1,pistol?.83:.745,.28])
   for(const [offset,fraction,len] of beats){
    const start=duration*fraction/1000-elapsed/1000
    if(start+len<=0)continue

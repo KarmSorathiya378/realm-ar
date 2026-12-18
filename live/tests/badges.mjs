@@ -54,5 +54,5 @@ t=room.start
 act('first','fire',{target:'Echo',age:badgeMaxAge+1},false)
 act('first','fire',{target:'Nova',age:90},false)
 act('first','fire',{target:'Echo',age:90})
-assert.equal(room.players[1].hp,80)
+assert.equal(room.players[1].hp,330)
 console.log('Six badge IDs, occlusion, wrong and duplicate badges, hit bounds and badge room validation OK')

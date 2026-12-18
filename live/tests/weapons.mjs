@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
-import {weapons,trigger,recoil,profile} from '../public/weapons.js'
+import {combatMotion,damageCounter} from '../public/combat.js'
+import {weapons,trigger,recoil,profile,pulse,fullHealth} from '../public/weapons.js'
 import {range} from '../public/range.js'
 import {setup,applyAction,validateAction} from '../src/logic.js'
 
@@ -85,3 +86,72 @@ for(const gun of Object.values(weapons)){
  console.log(gun.name,capacity+' rounds',last-1000+' ms first to last, trigger, reload, pose offset and server timing OK')
 }
 assert.equal(profile('unknown').id,'r7')
+
+assert.equal(fullHealth,350)
+const pistol=match('p17')
+let p=pistol('1','fire',4000,{seq:1,target:'Echo',age:80})
+assert.equal(p.ammo,16)
+assert.deepEqual(p.impact,{seq:1,target:'Echo',damage:23,t:4000})
+const total=damageCounter()
+assert.ok(total.record(p.impact,4020))
+assert.ok(!total.record(p.impact,4021))
+p=pistol('1','fire',4225,{seq:2,target:'Echo',age:80})
+total.record(p.impact,4250)
+assert.equal(total.read(4250).amount,46)
+assert.equal(total.read(5000),null)
+assert.equal(total.record({...p.impact,seq:3,target:'Blaze'},4330),true)
+assert.equal(total.read(4330).amount,23)
+pistol('1','collect',4400,{seq:3},false)
+pistol('1','throw',4600,{seq:3})
+pistol('1','throw',4800,{seq:4},false)
+pistol('1','fire',4900,{seq:4},false)
+pistol('1','reload',4940,{seq:4},false)
+pistol('1','burst',5000,{seq:4,target:'Echo',age:60},false)
+pistol('1','burst',6550,{seq:4,target:'Echo',age:490},false)
+p=pistol('1','burst',6550,{seq:4,target:'Echo',age:60})
+assert.equal(p.impact.damage,pulse.damage)
+assert.equal(p.ammo,15)
+pistol('1','burst',6600,{seq:5,target:'Echo',age:80},false)
+p=pistol('1','reload',6700,{seq:5})
+assert.equal(p.spares,1)
+p=pistol('1','collect',8780,{seq:6})
+assert.equal(p.spares,2)
+pistol('1','collect',8790,{seq:7},false)
+pistol('1','throw',19600,{seq:7})
+pistol('2','shield',20000,{seq:1})
+p=pistol('1','burst',21550,{seq:8,target:'Echo',age:80})
+assert.equal(p.impact.seq,4)
+assert.equal(p.blastAt,0)
+const solo=range(1000,()=>.5,'p17')
+let now=1000
+for(let mag=0;mag<3;mag++){
+ for(let i=0;i<17;i++){assert.ok(solo.fire(now));now+=225}
+ now+=2150;solo.tick(now)
+}
+assert.equal(solo.state.spares,0)
+assert.equal(solo.state.ammo,0)
+assert.equal(solo.fire(now),null)
+assert.equal(solo.pickup(now),true)
+assert.equal(solo.pickup(now),false)
+assert.equal(solo.state.spares,0)
+now+=2140;solo.tick(now)
+assert.equal(solo.state.ammo,17)
+assert.ok(solo.launch(now))
+assert.equal(solo.fire(now),null)
+solo.shift(4000);now+=4000
+assert.ok(solo.fire(now+pulse.fuse,{x:0,y:0},false,true))
+assert.equal(solo.fire(now+pulse.fuse,{x:0,y:0},false,true),null)
+assert.equal(solo.state.ammo,17)
+const move=combatMotion()
+const drop=move.supply(true,1500)
+move.move(drop.x,drop.y)
+assert.equal(move.supply(true,1600).hold,0)
+assert.equal(move.supply(true,1980).hold,1)
+move.claim(1980)
+assert.equal(move.supply(true,2100),null)
+assert.equal(move.travel(3000,3000,pulse.fuse).age,0)
+move.move(.21,-.12)
+assert.equal(move.travel(4000,3000,pulse.fuse).x,-.21)
+move.spend()
+assert.equal(move.travel(4980,3000,pulse.fuse).spent,true)
+console.log('P17 hit totals, pulse delay, occlusion timing, stock limits, camera motion and restocking OK')

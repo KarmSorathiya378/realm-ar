@@ -1,10 +1,33 @@
 // One definition for the renderer, local drill, input clock and game server.
 // All times are milliseconds. These are game balancing values.
+export const fullHealth=350
+export const pulse={fuse:1950,lock:810,cooldown:15000,damage:92,radius:.135}
+export const spareLimit=2,supplyDelay=3300
+export function stock(){
+ return {spares:spareLimit,restock:0,blastAt:0,throwAt:0}
+}
+export function canCollect(p,t){
+ return p.spares<spareLimit&&t>=p.restock
+}
+export function startReload(p,gun,t){
+ if(p.spares<=0||p.reload||p.ammo===gun.capacity)return false
+ p.spares--
+ p.reload=t+reloadTime(gun,p.ammo)
+ return true
+}
+export function collect(p,gun,t){
+ if(!canCollect(p,t))return false
+ p.spares++;p.restock=t+supplyDelay
+ if(!p.ammo&&!p.reload)startReload(p,gun,t)
+ return true
+}
+
 export const weapons={
+ p17:{id:'p17',name:'P17',type:'Pistol',interval:225,capacity:17,damage:23,empty:2140,tactical:1920,raise:150,impulse:1.12},
  r7:{id:'r7',name:'R7',type:'Rifle',interval:85,capacity:30,damage:20,empty:2100,tactical:1680,raise:162,impulse:1},
  v9:{id:'v9',name:'V9',type:'SMG',interval:67,capacity:30,damage:15,empty:1800,tactical:1480,raise:128,impulse:.71}
 }
-export const profile=id=>id==='v9'?weapons.v9:weapons.r7
+export const profile=id=>id==='p17'?weapons.p17:id==='v9'?weapons.v9:weapons.r7
 export const reloadTime=(gun,ammo)=>ammo?gun.tactical:gun.empty
 
 // Allow a slightly early arrival on the network, but charge every shot against

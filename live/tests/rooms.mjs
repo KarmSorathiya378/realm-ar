@@ -59,6 +59,14 @@ try{
  const [s]=await all(s=>s.start>0)
  assert.equal(s.end-s.start,540000)
  if(url){
+  // Send concurrent bursts before replacing the two original servers.
+  await delay(Math.max(0,s.start+90-Date.now()))
+  for(let k=1;k<=5;k++){
+   peers.forEach((p,i)=>p.send('fire',k,seats[(i+1)%6]))
+   await all(s=>s.players.every(p=>p.seq===k&&p.hp===350-20*k&&p.ammo===30-k))
+   await delay(100)
+  }
+  console.log('Two Redis-backed servers agreed on all 30 shots and damage totals')
   // A Vercel instance can expire during a match. Drop all six sockets
   // and resume on a completely fresh node using nothing but Redis.
   const replacement=createArena({url})
@@ -72,6 +80,7 @@ try{
    const q=await next.wait(q=>q.me===seats[i])
    assert.equal(q.start,s.start);assert.equal(q.end,s.end);assert.equal(q.roster,s.roster)
    assert.equal(q.players[i].links.length,5)
+   assert.equal(q.players[i].hp,250);assert.equal(q.players[i].ammo,25)
    return next
   }))
   peers.splice(0,6,...resumed)
@@ -79,24 +88,25 @@ try{
   console.log('All six players resumed after full server replacement with Redis')
  }
  await delay(Math.max(0,s.start+150-Date.now()))
- peers.forEach((p,i)=>p.send('fire',1,seats[(i+1)%6]))
- await all(s=>s.players.every(p=>p.hp===330&&p.ammo===29))
+ const used=url?5:0,hp=330-20*used
+ peers.forEach((p,i)=>p.send('fire',used+1,seats[(i+1)%6]))
+ await all(s=>s.players.every(p=>p.hp===hp&&p.ammo===29-used))
  await delay(105)
- a.send('fire',2)
- const [miss]=await all(s=>s.players[0].seq===2)
- assert.equal(miss.players[0].ammo,28)
- assert.equal(miss.players[1].hp,330)
- a.send('reload',3)
+ a.send('fire',used+2)
+ const [miss]=await all(s=>s.players[0].seq===used+2)
+ assert.equal(miss.players[0].ammo,28-used)
+ assert.equal(miss.players[1].hp,hp)
+ a.send('reload',used+3)
  await b.wait(s=>s.players[0].reload)
  await b.wait(s=>s.players[0].ammo===30)
  b.ws.close()
  const back=await open(servers.at(-1),b.key)
  back.send('join')
- await back.wait(s=>s.me==='Echo'&&s.players[1].hp===330)
+ await back.wait(s=>s.me==='Echo'&&s.players[1].hp===hp)
  back.send('leave')
  await a.wait(s=>!s.done&&s.players.length===5)
- peers[2].send('fire',2,'Onyx')
- await a.wait(s=>s.players.at(-1).hp===310)
+ peers[2].send('fire',used+2,'Onyx')
+ await a.wait(s=>s.players.at(-1).hp===hp-20)
  for(const p of peers.slice(2))p.send('leave')
  await a.wait(s=>s.done&&s.players.length===1)
  a.send('leave');await delay(100)

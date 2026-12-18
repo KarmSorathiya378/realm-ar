@@ -13,7 +13,7 @@ return 1`
 export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve}={}){
  const server=createServer(serve||((_,res)=>res.writeHead(426).end('WebSocket required')))
  const sockets=new WebSocketServer({server,maxPayload:768,perMessageDeflate:false})
- const memory=new Map(), rooms=new Map(), subscriptions=new Map()
+ const memory=new Map(), rooms=new Map(), subscriptions=new Map(), writes=new Map()
  let db,sub
  function connect(){
   if(!url||db)return
@@ -94,12 +94,19 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
    ws.close(1008,'Invalid request');return
   }
   const channel='realm:v3:'+room
-  let chain=Promise.resolve(),packets=0,since=Date.now()
+  let packets=0,since=Date.now()
   const client={ws,channel,active:false,version:0,send:data=>{if(ws.readyState===1)ws.send(JSON.stringify(data))}}
   function fail(){
    client.send({error:'Match service unavailable. Try again shortly.'});ws.close(1011)
   }
-  client.queue=msg=>{chain=chain.then(()=>action(client,msg)).catch(fail)}
+  // Order concurrent players on this instance before reading Redis.
+  // The script still reconciles writers on different instances.
+  client.queue=msg=>{
+   const head=writes.get(channel)||Promise.resolve()
+   const next=head.then(()=>action(client,msg)).catch(fail)
+   writes.set(channel,next)
+   next.then(()=>{if(writes.get(channel)===next)writes.delete(channel)})
+  }
   const joinTimer=setTimeout(()=>{if(!client.active)ws.close(1008)},12000)
   const pulse=setInterval(()=>{if(client.active&&ws.readyState===1)client.queue({op:'tick'})},5500)
   ws.on('error',()=>ws.terminate())

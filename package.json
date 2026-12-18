@@ -5,7 +5,7 @@
   "scripts": {
     "build": "node live/build.mjs",
     "dev": "node live/dev.mjs",
-    "test": "node live/tests/pose.mjs && node live/tests/matching.mjs && node live/tests/camera.mjs && node live/tests/weapons.mjs && node live/tests/rules.mjs && node live/tests/range.mjs && node live/tests/rooms.mjs",
+    "test": "node live/tests/pose.mjs && node live/tests/matching.mjs && node live/tests/badges.mjs && node live/tests/camera.mjs && node live/tests/weapons.mjs && node live/tests/rules.mjs && node live/tests/range.mjs && node live/tests/rooms.mjs",
     "legacy:build": "bash scripts/build.sh",
     "legacy:dev": "node scripts/dev.mjs",
     "legacy:test": "node --test test",
@@ -19,6 +19,7 @@
     "@vladmandic/face-api": "1.7.15",
     "esbuild": "0.25.10",
     "ioredis": "5.11.1",
+    "js-aruco2": "2.0.0",
     "jsqr": "1.4.0",
     "qrcode-generator": "1.4.4",
     "three": "0.180.0",

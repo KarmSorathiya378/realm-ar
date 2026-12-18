@@ -1,6 +1,7 @@
 import {crop} from './scene.js'
 import {acquire,duplicate,freshAge,maxAge,stillVisible} from './player.js'
 import {onTorso} from './pose.mjs'
+import {badgeMaxAge,onBadge} from './badge.js'
 
 export function canTag(observation,now){
  return observation?.status==='single'&&Number.isFinite(observation.expires)&&observation.expires>=now
@@ -40,13 +41,14 @@ export function filterPose(){
 
 // Use one inference at a time, with no queue of stale camera frames.
 // On worker failure, discard all observations and start a lighter worker.
-export function createTracker(matching=false){
+export function createTracker(matching=false,badges=false){
+ const limit=badges?badgeMaxAge:maxAge
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
  let status={status:'search'},running=false,started=0,seq=0,previousFrame=-1,version=0
  let process=filterPose(),job=0,ready=false,stopped=false,accept,reject
  let worker,timer,retries=0,slow=0,stalls=0,reduced=false
  let enroll=false,reference=null,collect=acquire(),target='',direction=0
- let book=Object.create(null)
+ let book=Object.create(null),badgeSince=-Infinity
  const surface=()=>document.createElement('canvas')
  let saved=surface(),queued=surface()
  const patch=surface()
@@ -54,7 +56,7 @@ export function createTracker(matching=false){
  const lens=patch.getContext('2d',{willReadFrequently:true})
  const loaded=new Promise((ok,no)=>{accept=ok;reject=no})
  function clear(){
-  version++;process=filterPose();collect=acquire(direction);previousFrame=-1
+  version++;process=filterPose();collect=acquire(direction);previousFrame=-1;badgeSince=-Infinity
   if(matching){saved.width=queued.width=canvas.width=patch.width=0;patch.width=11}
   if(ready)status={status:'search'}
  }
@@ -80,7 +82,8 @@ export function createTracker(matching=false){
   reduced=retries>=2||!!(retries&&reference)
   slow=stalls=0
   let active
-  try{active=worker=new Worker('/pose-worker.js?'+(matching?'match=1&':'')+(retries?'compact=1':''))}
+  const workerPath=badges?'/badge-worker.js':'/pose-worker.js?'+(matching?'match=1&':'')+(retries?'compact=1':'')
+  try{active=worker=new Worker(workerPath)}
   catch{return fail()}
   timer=setTimeout(fail,matching?26000:12000)
   active.onerror=active.onmessageerror=()=>{if(worker===active)fail()}
@@ -100,6 +103,18 @@ export function createTracker(matching=false){
    if(stalls>=4&&retries===0)return fail()
    if(matching){
     if(enroll){
+     if(badges){
+      const seen=delay<=badgeMaxAge&&data.pose.target===target
+      if(seen&&started-badgeSince<=300){
+       book[target]=true
+       enroll=false;clear()
+       status={status:'paired'}
+      }else{
+       badgeSince=seen?started:-Infinity
+       status=seen?{status:'confirm',progress:.5}:{status:delay>badgeMaxAge?'slow':data.pose.status}
+      }
+      return
+     }
      const candidate=delay<=2100?data.pose:{status:'slow'}
      if(candidate.face&&!candidate.face.motionOnly&&duplicate(candidate.face.vector,book)){
       collect=acquire(direction);status={status:'duplicate',progress:0};return
@@ -115,11 +130,11 @@ export function createTracker(matching=false){
     }
     // A confirmed comparison already has independent evidence from setup.
     // Never reuse a prior mask when the next comparison fails.
-    status=reference&&delay<=maxAge?data.pose:{status:'slow'}
+    status=reference&&delay<=limit?data.pose:{status:'slow'}
     if(status.matched)[saved,queued]=[queued,saved]
    }else status=process(delay>650?{status:'slow'}:data.pose,started)
    status.captured=started
-   status.expires=started+(matching?maxAge:Math.min(730,Math.max(290,delay*2.2+80)))
+   status.expires=started+(matching?limit:Math.min(730,Math.max(290,delay*2.2+80)))
   }
  }
  function sample(video,w,h){
@@ -146,7 +161,7 @@ export function createTracker(matching=false){
      queued.getContext('2d',{willReadFrequently:true}).drawImage(canvas,0,0)
     }
     job=version;started=t;previousFrame=video.currentTime;running=true
-    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact,reference,stage:enroll?status.status:'play',tilt:enroll?direction:0},[rgba.buffer])
+    worker.postMessage({rgba,w:W,h:H,seq:++seq,compact,reference,badgeTarget:badges&&enroll?target:null,stage:enroll?status.status:'play',tilt:enroll?direction:0},[rgba.buffer])
    }catch{fail()}
   }
   if(status.expires<t)status={status:'search'}
@@ -163,27 +178,36 @@ export function createTracker(matching=false){
     lens.drawImage(src,l+(x-dx/2)*cw,t+(y-dy/2)*ch,cw*dx,ch*dy,0,0,11,11)
     return lens.getImageData(0,0,11,11).data
    }
-   return stillVisible(read(saved,0,0,saved.width,saved.height),read(video,...crop(video,w,h)),face,strict)
+   const previous=read(saved,0,0,saved.width,saved.height)
+   const current=badges?read(canvas,0,0,canvas.width,canvas.height):read(video,...crop(video,w,h))
+   return stillVisible(previous,current,face,strict)
   }catch{return false}
  }
  function tag(video,w,h,x,y){
   const a=sample(video,w,h)
-  if(!reference||!a.matched||!a.head||!canTag(a,performance.now())||!onTorso(a,x,y))return null
-  const f=a.head,strict=performance.now()-a.captured>freshAge
+  if(!reference||!a.matched||!a.head||!canTag(a,performance.now()))return null
+  if(!(badges?onBadge(a.corners,x,y):onTorso(a,x,y)))return null
+  // Use the same resampling for the original and live badge pixels.
+  // A high-contrast grid can otherwise alias differently in the two crops.
+  if(badges){
+   try{ctx.drawImage(video,...crop(video,w,h),0,0,canvas.width,canvas.height)}
+   catch{return null}
+  }
+  const f=a.head,strict=badges||performance.now()-a.captured>freshAge
   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict))return null
   if(!compare(video,w,h,x,y,.034*h/w,.034,false,strict))return null
   const age=Math.ceil(performance.now()-a.captured)
-  return age>=0&&age<=maxAge?{age,target:a.target}:null
+  return age>=0&&age<=limit?{age,target:a.target}:null
  }
  function forget(){
-  for(const v of Object.values(book))v.fill(0)
+  if(!badges)for(const v of Object.values(book))v.fill(0)
   book=Object.create(null);reference=null;enroll=false;direction=0;clear()
  }
  start()
  return {sample,clear,loaded,tag,forget,
   hit(...args){return tag(...args)?.age??null},
   enroll(id='Friend',tilt=0){
-   if(!tilt||id==='Friend')forget()
+   if(!badges&&(!tilt||id==='Friend'))forget()
    target=id;direction=tilt;reference=null;enroll=true;clear()
   },
   wait(){enroll=false;direction=0;reference=null;clear()},

@@ -1,5 +1,7 @@
 import {build} from "esbuild"
-import {cp,mkdir,readFile,rm} from 'node:fs/promises'
+import {cp,mkdir,readFile,rm,writeFile} from 'node:fs/promises'
+import aruco from 'js-aruco2'
+import {badgeDictionary,badgeIds} from './public/badge.js'
 import {createHash} from 'node:crypto'
 const dir=new URL('./public/',import.meta.url)
 const out=new URL('../dist/',import.meta.url)
@@ -16,12 +18,18 @@ for(const [file,hash] of [
 }
 await rm(out,{recursive:true,force:true})
 await mkdir(out)
-for(const file of ['index.html','icon.svg','client.js','tracker.js','visible.js','player.js','rules.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
+for(const file of ['index.html','icon.svg','client.js','badge.js','tracker.js','visible.js','player.js','rules.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
  await cp(new URL(file,dir),new URL(file,out))
 }
 // Self-host pinned inference assets. No external script or image service.
 const dep=name=>new URL('./',import.meta.resolve(name+'/package.json'))
 const api=dep('@vladmandic/face-api'),wasm=dep('@tensorflow/tfjs-backend-wasm')
+const dictionary=new aruco.AR.Dictionary(badgeDictionary)
+const badges=Object.entries(badgeIds).map(([seat,id])=>
+ '<article>'+dictionary.generateSVG(id)+'<strong>'+seat+'</strong></article>').join('\n')
+const sheet=await readFile(new URL('./badge-sheet.html',import.meta.url),'utf8')
+await writeFile(new URL('badges.html',out),sheet.replace('<!-- PLAYER BADGES -->',badges))
+await cp(new URL('LICENSE.txt',dep('js-aruco2')),new URL('LICENSE-aruco.txt',out))
 await cp(new URL('dist/face-api.js',api),new URL('face-api.js',out))
 await cp(new URL('LICENSE',api),new URL('LICENSE-face-api.txt',out))
 await cp(new URL('./LICENSE-posenet.txt',import.meta.url),new URL('LICENSE-apache.txt',out))
@@ -42,4 +50,5 @@ for(const simd of ['','nosimd_'])for(const ext of ['js','wasm']){
 }
 await build({entryPoints:[new URL("pose-worker.js",dir).pathname],outfile:new URL("pose-worker.js",out).pathname,bundle:true,minify:true,format:"iife",target:"es2020"})
 await build({entryPoints:[new URL("view.js",dir).pathname],outfile:new URL("view.js",out).pathname,bundle:true,minify:true,format:"esm",target:"es2020"})
+await build({entryPoints:[new URL("badge-worker.js",dir).pathname],outfile:new URL("badge-worker.js",out).pathname,bundle:true,minify:true,format:"iife",target:"es2020"})
 console.log('Built REALM into dist/')

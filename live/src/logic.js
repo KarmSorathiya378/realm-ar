@@ -1,6 +1,7 @@
 import {profile,reloadTime,eligible,advance} from '../public/weapons.js'
 import {maxAge} from '../public/player.js'
-import {seats,protocol,validTime,enemies,canLink,winner} from '../public/rules.js'
+import {seats,protocol,badgeProtocol,validTime,enemies,canLink,winner} from '../public/rules.js'
+import {badgeMaxAge} from '../public/badge.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:seats.length}
 function spawn(p){
  return {...p,hp:100,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
@@ -17,6 +18,7 @@ export function validateAction(r,id,a){
  const p=r.players.find(q=>q.key===id),host=p&&p===r.players[0],lobby=!r.start&&!r.linking
  if(a.op==='create'){
   if(r.players.length)return no('Code occupied. Try again.')
+  if(a.tracking!==undefined&&a.tracking!=='face'&&a.tracking!=='badges')return no('Choose face tracking or player badges')
   return validConfig({minutes:3,teams:false,mode:'duel',...a})?yes:no('Choose a mode and 1–30 whole minutes')
  }
  if(!p&&a.op==='join'){
@@ -27,7 +29,7 @@ export function validateAction(r,id,a){
  }
  if(!p)return no('Session expired')
  if(a.op==='join'||a.op==='leave'||a.op==='tick')return yes
- if(a.op==='ready')return lobby&&a.matching===protocol?yes:no('Refresh to use the current matching mode')
+ if(a.op==='ready')return lobby&&a.matching===(r.tracking==='badges'?badgeProtocol:protocol)?yes:no('Refresh to use the current matching mode')
  if(a.op==='settings')return host&&lobby&&validConfig(a)?yes:no('Only the host can set match rules in the lobby')
  if(a.op==='team'){
   const q=r.players.find(q=>q.id===a.target)
@@ -39,7 +41,7 @@ export function validateAction(r,id,a){
  }
  if(a.op==='link')return host&&lobby&&a.roster===r.roster&&canLink(r)?yes:no('Wait for everyone to get ready')
  if(a.op==='back')return host&&!r.start&&r.linking?yes:no('Host only')
- if(a.op==='cue')return r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
+ if(a.op==='cue')return r.tracking!=='badges'&&r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
   a.target!==p.id&&!p.links.includes(a.target)&&(a.step===1||a.step===2)&&a.step>p.cue?yes:no('Inactive')
  if(a.op==='pair')return r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
   a.target!==p.id&&!p.links.includes(a.target)?yes:no('Link the current player')
@@ -57,7 +59,7 @@ export function validateAction(r,id,a){
   if(a.target==null)return yes
   const q=r.players.find(q=>q.id===a.target)
   if(q?.hp&&enemies(r,p,q)&&p.paired&&q.paired&&p.links.includes(q.id)&&
-    Number.isInteger(a.age)&&a.age>=0&&a.age<=maxAge)return yes
+    Number.isInteger(a.age)&&a.age>=0&&a.age<=(r.tracking==='badges'?badgeMaxAge:maxAge))return yes
  }
  return no('Inactive')
 }
@@ -85,7 +87,10 @@ export function applyAction(state,id,a){
  let p=r.players.find(q=>q.key===id),t=a.t
  if(a.op==='settings'||a.op==='create'){
   r.mode=a.mode||'duel';r.minutes=a.minutes||3;r.teams=!!a.teams
-  if(a.op==='create')r.expiry=t+3600000
+  if(a.op==='create'){
+   r.expiry=t+3600000
+   r.tracking=a.tracking||'face'
+  }
  }
  if(!p&&['create','join'].includes(a.op)){
   const slot=seats.find(i=>!r.players.some(q=>q.id===i))

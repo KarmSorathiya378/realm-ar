@@ -285,6 +285,11 @@ dialog:has(.roomFields,.ruleset,.roster,.board){width:min(94vw,712px);background
 .actions{display:flex;align-items:center;gap:8px}
 .actions button{flex:1;margin:0;padding-inline:7px;min-width:0;font-size:16px}
 .actions #ready,.actions #link{flex:1.55}
+.roomFields select{margin-top:4px;font-size:16px;min-width:0;width:100%}
+.badgeLabel{font:600 14px Barlow;color:#ffe1cb;white-space:nowrap}
+.badgeSheet{flex:1;align-self:stretch;display:grid;place-items:center;text-align:center;color:#fff4e7;text-decoration:underline;padding:3px 7px}
+.badgeSheet:focus-visible{outline:2px solid #ff9a66}
+@media(max-width:485px){.actions:has(.badgeSheet){flex-wrap:wrap}.badgeSheet{min-width:85px}.badgeLabel{font-size:12px}}
 #wait{color:#b6c2cf;display:block;margin-top:6px;font-size:15px}
 #rule{font-size:14px;line-height:1.23;margin:9px 0;color:#ddd}
 #error:empty{display:none}

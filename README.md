@@ -46,7 +46,7 @@ Only play in a clear area with the consent of everyone in view. Friend practice 
 
 You can fire while searching. Misses spend ammunition. Green corners mark the current visible target. Blue allies cannot take friendly fire. In **Face + body**, first get a clear view of the linked player. A visible face can score even when the body is hidden. Amber **TRACK** means the camera is still following visible parts of that player after losing the face. Aim at the visible detail. The full rectangle does not count as a hit.
 
-The camera can follow a torso, sleeve or hand for up to 2.2 seconds from the last clear match, or about one second for a small detail the body model misses. An isolated hand cannot start a new lock. After losing the player, bring the face back into view. If you see **Face only**, the body model is unavailable or still loading. Lookalikes, photos, reflections, poor light, distance, occlusion and fast movement can cause errors.
+The camera can follow a torso, sleeve or hand for up to 2.2 seconds from the last clear match, or about one second for a small detail the body model misses. An isolated hand cannot start a new lock. After losing the player, bring the face back into view. If you see **Face only**, aim at the visible face. **Person in view** means the camera needs a clear view of the face before it can tell which player is there. Move closer and keep phones below chin level. In a live match, **Pause → Restart tracking** reloads the detector without leaving the room. The match clock continues. Lookalikes, photos, reflections, poor light, distance, occlusion and fast movement can cause errors.
 
 See [research, implementation plan and field checks](live/PLAYER-MATCHING.md) and [model details](live/MODEL.md).
 

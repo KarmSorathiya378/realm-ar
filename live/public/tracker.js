@@ -1,5 +1,5 @@
 import {crop} from './scene.js'
-import {acquire,duplicate,freshAge,maxAge,stillVisible} from './player.js'
+import {acquire,duplicate,freshAge,maxAge,stillVisible,faceShift} from './player.js'
 import {onTorso} from './pose.mjs'
 import {badgeMaxAge,onBadge} from './badge.js'
 
@@ -51,13 +51,15 @@ export function createTracker(matching=false,badges=false){
  let book=Object.create(null),badgeSince=-Infinity
  const surface=()=>document.createElement('canvas')
  let saved=surface(),queued=surface()
- const patch=surface()
+ const patch=surface(),windowCanvas=surface()
+ windowCanvas.width=windowCanvas.height=41
+ const pixels=windowCanvas.getContext('2d',{willReadFrequently:true})
  patch.width=patch.height=11
  const lens=patch.getContext('2d',{willReadFrequently:true})
  const loaded=new Promise((ok,no)=>{accept=ok;reject=no})
  function clear(){
   version++;process=filterPose();collect=acquire(direction);previousFrame=-1;badgeSince=-Infinity
-  if(matching){saved.width=queued.width=canvas.width=patch.width=0;patch.width=11}
+  if(matching){saved.width=queued.width=canvas.width=patch.width=windowCanvas.width=0;patch.width=11;windowCanvas.width=41}
   if(ready)status={status:'search'}
  }
  function dispose(){
@@ -134,6 +136,9 @@ export function createTracker(matching=false,badges=false){
     if(status.matched)[saved,queued]=[queued,saved]
    }else status=process(delay>650?{status:'slow'}:data.pose,started)
    status.captured=started
+   // Leave diagnostic messages visible for slow scans, while the
+   // timestamp on any playable observation remains the camera timestamp.
+   if(status.status==='slow'){status.expires=performance.now()+1200;return}
    status.expires=started+(matching?Math.min(limit,status.validFor??limit):Math.min(730,Math.max(290,delay*2.2+80)))
   }
  }
@@ -145,13 +150,16 @@ export function createTracker(matching=false,badges=false){
    clear();return {status:'paused'}
   }
   if(running&&t-started>3500){fail();return status}
+  if(previousFrame!==-1&&video.currentTime===previousFrame&&t-started>1800){
+   status={status:'paused'};return status
+  }
   if(matching&&!reference&&!enroll)return {status:'search'}
   if(!running&&t-started>=(matching?50:76)&&video.currentTime!==previousFrame){
    const compact=reduced&&!enroll
    // Retain more source pixels for distant faces. The detector still
    // downsamples to its fixed inference size, while the landmark and
    // descriptor crops use the original detail. Badges keep their own scale.
-   const W=matching?(badges||enroll?576:Math.min(compact?704:800,Math.max(576,video.videoWidth))):(reduced?193:257)
+   const W=matching?(badges||enroll?576:Math.min(compact?960:1152,Math.max(576,video.videoWidth))):(reduced?193:257)
    const H=matching?Math.max(160,Math.round(W*h/w)):(reduced?113:161)
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
    try{
@@ -166,21 +174,45 @@ export function createTracker(matching=false,badges=false){
    }catch{fail()}
   }
   if(status.expires<t)status={status:'search'}
-  if(status.matched&&t-status.captured>freshAge&&(!status.checked||t-status.checked>=60)){
-   const f=status.anchor||status.head
-   status.checked=t
-   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,true))status={status:'search'}
+  if(!status.matched)return status
+  const f=status.anchor||status.head
+  if(!f)return {status:'search'}
+  if(!badges&&!status.follow&&status.frame!==video.currentTime){
+   status.frame=video.currentTime
+   status.move=translation(video,w,h,f)
   }
-  return status
+  const dx=status.move?.x||0,dy=status.move?.y||0
+  if(t-status.captured>freshAge&&(!status.checked||t-status.checked>=60)){
+   status.checked=t
+   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,true,dx,dy)){
+    status={status:'search'};return status
+   }
+  }
+  if(!dx&&!dy)return status
+  return {...status,x:status.x+dx,hipX:status.hipX+dx,y:status.y+dy,bottom:status.bottom+dy}
  }
- function compare(video,w,h,x,y,dx,dy,face,strict){
+ function translation(video,w,h,f){
+  const width=f.w*1.52,height=f.h*1.52
+  if(f.x-width/2<0||f.x+width/2>1||f.y-height/2<0||f.y+height/2>1)return
   try{
-   const read=(src,l,t,cw,ch)=>{
-    lens.drawImage(src,l+(x-dx/2)*cw,t+(y-dy/2)*ch,cw*dx,ch*dy,0,0,11,11)
+   function read(src,l,t,cw,ch){
+    pixels.drawImage(src,l+(f.x-width/2)*cw,t+(f.y-height/2)*ch,width*cw,height*ch,0,0,41,41)
+    return pixels.getImageData(0,0,41,41).data
+   }
+   const before=read(saved,0,0,saved.width,saved.height)
+   const after=read(video,...crop(video,w,h))
+   const d=faceShift(before,after)
+   if(d)return {x:d.x*width/41,y:d.y*height/41}
+  }catch{}
+ }
+ function compare(video,w,h,x,y,dx,dy,face,strict,mx=0,my=0){
+  try{
+   const read=(src,l,t,cw,ch,shiftX=0,shiftY=0)=>{
+    lens.drawImage(src,l+(x+shiftX-dx/2)*cw,t+(y+shiftY-dy/2)*ch,cw*dx,ch*dy,0,0,11,11)
     return lens.getImageData(0,0,11,11).data
    }
    const previous=read(saved,0,0,saved.width,saved.height)
-   const current=badges?read(canvas,0,0,canvas.width,canvas.height):read(video,...crop(video,w,h))
+   const current=badges?read(canvas,0,0,canvas.width,canvas.height):read(video,...crop(video,w,h),mx,my)
    return stillVisible(previous,current,face,strict)
   }catch{return false}
  }
@@ -194,18 +226,25 @@ export function createTracker(matching=false,badges=false){
    try{ctx.drawImage(video,...crop(video,w,h),0,0,canvas.width,canvas.height)}
    catch{return null}
   }
+  const dx=a.move?.x||0,dy=a.move?.y||0
   const f=a.anchor||a.head,strict=!!a.follow||badges||performance.now()-a.captured>freshAge
-  if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict))return null
-  if(!compare(video,w,h,x,y,.034*h/w,.034,false,strict))return null
+  if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict,dx,dy))return null
+  if(!compare(video,w,h,x-dx,y-dy,.034*h/w,.034,false,strict,dx,dy))return null
   const age=Math.ceil(performance.now()-a.captured)
   return age>=0&&age<=limit?{age,target:a.target}:null
+ }
+ function restart(){
+  if(stopped)return
+  // Keep this round's local references. Terminate pending work so that
+  // late frames from the previous worker cannot reinstate a target.
+  dispose();retries=1;start()
  }
  function forget(){
   if(!badges)for(const v of Object.values(book))v.fill(0)
   book=Object.create(null);reference=null;enroll=false;direction=0;clear()
  }
  start()
- return {sample,clear,loaded,tag,forget,
+ return {sample,clear,loaded,tag,forget,restart,
   hit(...args){return tag(...args)?.age??null},
   enroll(id='Friend',tilt=0){
    if(!badges&&(!tilt||id==='Friend'))forget()

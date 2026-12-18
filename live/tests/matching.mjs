@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import './continuity.mjs'
+import './search.mjs'
 import {acquire,choose,identify,duplicate,visiblePlayer,stillVisible,maxAge} from '../public/player.js'
 import {onPart} from '../public/visible.js'
 import {createTracker} from '../public/tracker.js'
@@ -175,8 +176,23 @@ try{
  document.hidden=false
  video.currentTime++;now+=185
  tracker.sample(...args)
- tracker.forget()
+ tracker.restart()
  workers[1].emit(match())
+ assert.ok(tracker.paired)
+ assert.equal(shoot(),null)
+ workers[2].emit()
+ frame(match())
+ assert.equal(workers[2].job.reference.Friend,ref)
+ assert.equal(shoot(),0)
+ now+=1900
+ assert.equal(tracker.sample(...args).status,'paused')
+ assert.equal(shoot(),null)
+ frame(match())
+ assert.equal(shoot(),0)
+ video.currentTime++;now+=181
+ tracker.sample(...args)
+ tracker.forget()
+ workers[2].emit(match())
  assert.ok(!tracker.paired&&ref.every(v=>v===0))
  assert.equal(shoot(),null)
 }finally{

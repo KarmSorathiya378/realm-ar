@@ -108,7 +108,7 @@ export function silhouette(prob,w,h,scale=1){
 
 export function onPart(p,x,y){
  if(p.mask){
-  const u=(x-.5)/p.scale+.5,v=(y-.5)/(p.scaleY??p.scale)+.5
+  const u=(x-(p.move?.x||0)-.5)/p.scale+.5,v=(y-(p.move?.y||0)-.5)/(p.scaleY??p.scale)+.5
   return u>=0&&v>=0&&u<1&&v<1&&!!p.mask[Math.floor(v*p.h)*p.w+Math.floor(u*p.w)]
  }
  if(p.points){

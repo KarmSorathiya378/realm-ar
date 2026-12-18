@@ -94,12 +94,12 @@ function match(p,image,w,h){
 export function followPlayer(w,h){
  let state=null
  function reset(){state=null}
- function observe({target,face,faces,mask,image,time,version}){
+ function observe({target,face,faces,mask,image,time,version,parts}){
   if(!image||image.length!==w*h||!Number.isFinite(time)||!mask||mask.length!==w*h){
    reset();return fail
   }
   if(state&&(version!==state.version||time<=state.time||time-state.time>gap))reset()
-  const parts=components(mask,w,h,true)
+  parts??=components(mask,w,h,true)
   // Ignore tiny fragments touching the principal silhouette, but reject
   // a second separate subject or two sizeable pieces of similar extent.
   const main=parts[0]?.count>=w*h*.003?parts[0]:null

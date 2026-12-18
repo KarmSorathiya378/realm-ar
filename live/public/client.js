@@ -734,7 +734,8 @@ function matchMenu(){
  if(!playing||drill||preview)return
  const resume=()=>{panel.close();paused=false}
  held=false;paused=true;tracker?.clear();targets=[];clearEffects();sound.stop()
- popup('Standings',board(room)+'<div class=actions><button id=resume class=hot>Resume</button><button id=quit>Leave match</button></div>',resume)
+ popup('Standings',board(room)+'<div class=actions><button id=resume class=hot>Resume</button><button id=restartTracking>Restart tracking</button><button id=quit>Leave match</button></div>',resume)
+ $('restartTracking').onclick=()=>{resume();restartTracking()}
  $('resume').onclick=resume;$('quit').onclick=leave
 }
 $('exit').onclick=()=>{
@@ -949,10 +950,29 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){sound.stop();scene.reset();if(drill)pauseRange()}
  if(!document.hidden&&stream)cam.play().catch(()=>{})
 })
-$('info').onclick=()=>{
- if(stream)cam.play().catch(()=>{})
- tracker?.retry()
+let restoring=false
+async function restartTracking(){
+ if(restoring||!tracker||!playing)return
+ const active=tracker
+ restoring=true
+ release();targets=[];active.restart()
+ try{
+  const track=stream?.getVideoTracks()[0]
+  if(!track||track.readyState!=='live'||track.muted){
+   const replacement=await openCamera()
+   if(active!==tracker){replacement.getTracks().forEach(t=>t.stop());return}
+   stream?.getTracks().forEach(t=>t.stop())
+   stream=replacement;cam.srcObject=stream
+  }else if(!cam.paused){
+   // Reattach a stalled but still live mobile feed.
+   cam.srcObject=null;cam.srcObject=stream
+  }
+  await cam.play()
+ }catch{
+  if(active===tracker)message('Camera unavailable · check permission')
+ }finally{restoring=false}
 }
+$('info').onclick=()=>{if($('info').dataset.action==='retry')restartTracking()}
 window.addEventListener('keydown',e=>{
  if(!playing||paused||e.repeat)return
  if(e.code==='Escape'){$('exit').click();return}
@@ -983,24 +1003,26 @@ function showTracking(status){
   trackingState=status
   trackingSince=performance.now()
  }
- const settling=['search','confirm','slow','different'].includes(status)
+ const settling=['search','confirm','slow','different','closer','unverified'].includes(status)
  if(status==='single'||(settling&&performance.now()-trackingSince<300)){
   info.hidden=true
   return
  }
  const text={
   respawn:'Waiting for respawn',
-  search:preview?'Show one player in the camera':drill?'Looking for your friend':room?.tracking==='badges'?'Find an opponent’s badge':'Keep the player in view',
+  search:preview?'Show one player in the camera':drill?'Looking for your friend':room?.tracking==='badges'?'Find an opponent’s badge':'Bring their face into view',
   confirm:'Finding player…',
-  different:'No linked player in sight',
+  unverified:'Person in view · show face',
+  closer:'Move closer to identify',
+  different:'Face not matched · look toward camera',
   multiple:preview?'Keep one person in view':room?.tracking==='badges'?'Duplicate badges in view':'Unclear match · move apart',
-  slow:'Adjusting tracking…',
+  slow:'Tracking slow · tap to restart',
   restarting:'Resuming tracking…',
   paused:'Camera paused · tap to resume',
   failed:'Tap to restart tracking'
  }[status]
  if(info.textContent!==text)info.textContent=text
- info.dataset.action=status==='paused'||status==='failed'?'retry':''
+ info.dataset.action=['paused','failed','slow'].includes(status)?'retry':''
  info.hidden=false
 }
 function renderPlayers(t,ray){

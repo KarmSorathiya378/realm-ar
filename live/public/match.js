@@ -1,3 +1,5 @@
+import {components} from './visible.js'
+import {detailWindow,mergeViews} from './search.js'
 import {followPlayer} from './continuity.js'
 import {choose,identify,visiblePlayer} from './player.js'
 
@@ -81,9 +83,35 @@ export async function loadMatcher(){
   return tf.tensor3d(data,[h,width,3],'int32')
  }
  const W=256,H=144,follow=followPlayer(W,H)
- let detailPass=0,zoomNext=true,detailMatch=false
+ // Re-run segmentation on a wider view of the verified subject when
+ // the landscape pass returns no usable body. Project its visible pixels
+ // back to the same frame. Never extend the body into an unobserved area.
+ async function recoverBody(f,foreground,rgba,w,h){
+  const scale=Math.min(.84,Math.max(.5,f.h*3.5))
+  const left=Math.max(0,Math.min(1-scale,f.x-scale*.5))
+  const top=Math.max(0,Math.min(1-scale,f.y-scale*.28))
+  const data=new Uint8ClampedArray(W*H*4)
+  const src=new Uint32Array(rgba.buffer),dst=new Uint32Array(data.buffer)
+  for(let v=0;v<H;v++){
+   const row=Math.floor((top+(v+.5)*scale/H)*h)*w
+   for(let u=0;u<W;u++)dst[v*W+u]=src[row+Math.floor((left+(u+.5)*scale/W)*w)]
+  }
+  const work=foreground(data,W,H)
+  const close=work&&await Promise.race([work,new Promise(ok=>setTimeout(()=>ok(null),45))])
+  if(!close)return null
+  const result=new Float32Array(W*H)
+  for(let y=0;y<H;y++){
+   const j=Math.floor((y+.5-top*H)/scale)
+   if(j<0||j>=H)continue
+   for(let x=0;x<W;x++){
+    const i=Math.floor((x+.5-left*W)/scale)
+    if(i>=0&&i<W)result[y*W+x]=close[j*W+i]
+   }
+  }
+  return result
+ }
+ let detailPass=0,lastVersion,alternate=false
  return async({rgba,w,h,reference,compact,tilt=0,stage,time,version},foreground)=>{
-  const input=tf.tidy(()=>tf.tensor3d(new Uint8Array(rgba.buffer),[h,w,4],'int32').slice([0,0,0],[h,w,3]))
   let detail,body
   // Segment the very same frame in parallel. Neither an occupied worker
   // nor the first shader compilation should stall the face comparison.
@@ -109,47 +137,73 @@ export async function loadMatcher(){
    }
    body=foreground(small,W,H)
   }
+  const input=tf.tidy(()=>tf.tensor3d(new Uint8Array(rgba.buffer),[h,w,4],'int32').slice([0,0,0],[h,w,3]))
   try{
+   if(lastVersion!==version){detailPass=0;lastVersion=version;alternate=false}
    const motionOnly=!reference&&stage==='tilt'
-   let faces=await find(input,0,w,h,320,reference?6:1,motionOnly)
-   const small=faces?.length===1&&(reference?faces[0].pixels<23:choose(faces,null).status==='closer')
-   if(faces&&(small||!faces.length)&&(!reference||!compact||detailMatch||++detailPass%2===1)){
-    // Search a smaller square on the next miss to catch distant
-    // faces near the reticle. Keep at most two detection passes.
-    const zoom=reference&&zoomNext
-    const width=Math.min(w,zoom?Math.round(h*.5):h),left=Math.floor((w-width)/2)
-    const top=zoom?Math.floor((h-width)/2):0
-    // An upright face must be sampled the same way during setup and play.
-    const roll=motionOnly?tilt*17:0,angle=roll*Math.PI/180
-    detail=roll?straighten(rgba,w,h,width,left,angle):input.slice([top,left,0],[zoom?width:h,width,3])
-    const retry=await find(detail,left,w,h,zoom?288:256,reference?6:1,motionOnly,top)
-    if(reference&&retry)zoomNext=retry.length&&retry[0].pixels>=23?!!zoom:!zoom
-    if(roll&&retry)for(const f of retry){
-     const u=(f.x-.5)*w,v=(f.y-.5)*h
-     f.x=.5+(Math.cos(angle)*u-Math.sin(angle)*v)/w
-     f.y=.5+(Math.sin(angle)*u+Math.cos(angle)*v)/h
-     f.roll+=roll
+   // Two nearby proposals can be the same face at different scales.
+   // Always reject that frame. On the next frame, try a different
+   // detector scale and repeat all identity and ambiguity checks.
+   const size=compact?(alternate?320:256):(alternate?384:320)
+   let faces=await find(input,0,w,h,size,reference?6:1,motionOnly)
+   if(!reference){
+    if(faces&&(!faces.length||choose(faces,null).status==='closer')){
+     const width=Math.min(w,h),left=Math.floor((w-width)/2)
+     const roll=motionOnly?tilt*17:0,angle=roll*Math.PI/180
+     detail=roll?straighten(rgba,w,h,width,left,angle):input.slice([0,left,0],[h,width,3])
+     const retry=await find(detail,left,w,h,256,1,motionOnly)
+     if(roll&&retry)for(const f of retry){
+      const u=(f.x-.5)*w,v=(f.y-.5)*h
+      f.x=.5+(Math.cos(angle)*u-Math.sin(angle)*v)/w
+      f.y=.5+(Math.sin(angle)*u+Math.cos(angle)*v)/h
+      f.roll+=roll
+     }
+     if(!faces.length||!retry||retry.length)faces=retry
     }
-    // Keep a second person seen outside the crop in the ambiguity and
-    // body checks. Only replace the small face if the centers coincide.
-    if(reference&&small&&retry?.length){
-     const f=faces[0]
-     if(!retry.some(g=>Math.abs(f.x-g.x)<.45*(f.w+g.w)&&Math.abs(f.y-g.y)<.45*(f.h+g.h)))retry.push(f)
-    }
-    if(!small||!retry||retry.length)faces=retry
+    return faces?choose(faces,null):{status:'multiple'}
    }
-   if(!detail&&faces?.length)zoomNext=true
-   detailMatch=false
-   if(!faces){follow.reset();return {status:'multiple'}}
-   const result=reference?identify(faces,reference):choose(faces,null)
-   if(!reference)return result
-   detailMatch=result.status==='single'&&!!detail
-   const mask=body&&await Promise.race([body,new Promise(ok=>setTimeout(()=>ok(null),25))])
-   const partial=follow.observe({target:result.id,face:result.face,faces:faces.length,mask,image,time,version})
-   if(result.status!=='single')return partial.matched?partial:result
-   const player=visiblePlayer(result.face,faces,mask,W,H)
+   if(!faces){alternate=!alternate;follow.reset();return {status:'multiple'}}
+   const waitForMask=ms=>Promise.race([body,new Promise(ok=>setTimeout(()=>ok(null),ms))])
+   let mask=body&&await waitForMask(35)
+   let parts=mask?components(mask,W,H,true):[]
+   let result=identify(faces,reference)
+   const focus=detailWindow(parts,W,H,w,h,detailPass)
+   // A nearer spectator or a linked player at the edge must not suppress
+   // a second search for a smaller person near the sight.
+   const offAxis=focus&&result.face&&Math.abs(result.face.x-.5)>Math.abs(focus.x-.5)+.09
+   if(result.status!=='multiple'&&(result.status!=='single'||offAxis)){
+    const size=focus?.size??Math.min(w,Math.round(h*(detailPass%2?1:.52)))
+    const left=focus?.left??Math.floor((w-size)/2)
+    const top=focus?.top??Math.floor((h-size)/2)
+    detail=input.slice([top,left,0],[size,size,3])
+    const retry=await find(detail,left,w,h,compact?256:288,6,false,top)
+    faces=mergeViews(faces,retry)
+    if(!faces){alternate=!alternate;follow.reset();return {status:'multiple'}}
+    result=identify(faces,reference)
+    if(result.status!=='single')detailPass++
+   }
+   // The second search may have given this frame's delayed mask
+   // time to finish. Never substitute a previous frame's mask.
+   if(!mask&&body&&detail){
+    mask=await waitForMask(18)
+    if(mask)parts=components(mask,W,H,true)
+   }
+   if(result.status==='multiple')alternate=!alternate
+   if(result.face&&faces.length===1&&mask&&!parts.length){
+    const recovered=await recoverBody(result.face,foreground,rgba,w,h)
+    if(recovered){mask=recovered;parts=components(mask,W,H,true)}
+   }
+   const partial=follow.observe({target:result.id,face:result.face,faces:faces.length,mask,image,time,version,parts})
+   if(result.status!=='single'){
+    if(partial.matched)return partial
+    if(result.status==='multiple')return result
+    if(faces.length&&faces.every(f=>f.pixels<23))return {status:'closer'}
+    // Foreground is a search hint only. No seat, body mask or hit area.
+    return !faces.length&&focus?{status:'unverified'}:result
+   }
+   const player=visiblePlayer(result.face,faces,mask,W,H,parts)
    player.target=result.id
-   if(!mask)player.faceOnly=true
+   if(!mask||!parts.length)player.faceOnly=true
    return player
   }finally{input.dispose();detail?.dispose()}
  }

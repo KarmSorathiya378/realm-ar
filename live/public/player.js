@@ -109,7 +109,7 @@ export function choose(faces,reference){
 
 // The small inner ellipse is supported by eyes, nose and mouth. A torso
 // must be part of the same foreground island as this face in THIS frame.
-export function visiblePlayer(f,faces,prob,w,h){
+export function visiblePlayer(f,faces,prob,w,h,parts){
  const mask=new Uint8Array(w*h)
  let left=w,right=-1,top=h,base=-1
  function mark(i){
@@ -119,7 +119,7 @@ export function visiblePlayer(f,faces,prob,w,h){
  }
  const contains=(part,head)=>part.indices.some(i=>
   Math.abs((i%w+.5)/w-head.x)<head.w*.18&&Math.abs((((i/w)|0)+.5)/h-head.y)<head.h*.19)
- const parts=prob&&components(prob,w,h,true)
+ parts??=prob&&components(prob,w,h,true)
  const body=parts&&parts.find(part=>contains(part,f))
  const shared=body&&faces.some(g=>g!==f&&contains(body,g))
  for(let i=0;i<mask.length;i++){
@@ -164,4 +164,39 @@ export function stillVisible(before,after,face=false,strict=false){
  if(face&&afterMax-afterMin<Math.max(12,(hi-lo)*.42))return false
  const limit=strict?17:face?34:32
  return change*4/before.length<limit&&(face||center<(strict?36:60))
+}
+
+// Estimate small translations only inside a freshly identified face.
+// Compare to the original frame each time. Never accumulate motion,
+// extend the observation's lifetime, or match an unknown person here.
+export function faceShift(before,after){
+ const size=41,half=10
+ if(before?.length!==size*size*4||after?.length!==before.length)return null
+ let min=255,max=0,best=Infinity,dx=0,dy=0
+ const offsets=[]
+ for(let y=-half;y<=half;y+=2)for(let x=-half;x<=half;x+=2){
+  if(x*x+y*y>108)continue
+  const k=4*((y+20)*size+x+20)
+  min=Math.min(min,before[k+1]);max=Math.max(max,before[k+1])
+  offsets.push(k)
+ }
+ if(max-min<22)return null
+ const costs=[]
+ for(let v=-9;v<=9;v++)for(let u=-9;u<=9;u++){
+  const jump=(v*size+u)*4
+  let e=0
+  for(const k of offsets){
+   const j=k+jump
+   e+=Math.abs(before[k]-after[j])+Math.abs(before[k+1]-after[j+1])+Math.abs(before[k+2]-after[j+2])
+   if(e>offsets.length*3*29)break
+  }
+  const score=e/(offsets.length*3)
+  costs.push(u,v,score)
+  if(score<best){best=score;dx=u;dy=v}
+ }
+ if(best>18||!dx&&!dy)return null
+ for(let i=0;i<costs.length;i+=3){
+  if(Math.max(Math.abs(dx-costs[i]),Math.abs(dy-costs[i+1]))>2&&costs[i+2]<best*1.18+2)return null
+ }
+ return {x:dx,y:dy}
 }

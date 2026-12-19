@@ -1,5 +1,5 @@
 import {cellFor} from '../public/proximity.js'
-import {seats,protocol,cueState} from '../public/rules.js'
+import {seats,matchingProtocol,cueState} from '../public/rules.js'
 import {createArena} from '../src/arena.js'
 import {randomUUID} from 'node:crypto'
 import {once} from 'node:events'
@@ -7,6 +7,7 @@ import assert from 'node:assert/strict'
 import {setTimeout as delay} from 'node:timers/promises'
 import WebSocket from 'ws'
 const url=process.env.TEST_REDIS_URL||''
+const tracking=process.env.TEST_TRACKING==='hands'?'hands':'face'
 const servers=[createArena({url})]
 if(url)servers.push(createArena({url}))
 const code='T'+randomUUID().slice(0,5).toUpperCase().replace(/[01]/g,'Z')
@@ -27,7 +28,7 @@ async function open(server,key=randomUUID()){
   key,ws,get outside(){return outside},shoot(seq,target){
    this.send('fire',seq,target,{band:0})
    this.send('impact',seq,target,{shot:seq})
-  },send:(op,seq,target,extra={})=>ws.send(JSON.stringify({op,key,seq,target,matching:protocol,...extra,age:54,roster:state?.roster,round:state?.start})),
+  },send:(op,seq,target,extra={})=>ws.send(JSON.stringify({op,key,seq,target,matching:matchingProtocol(tracking),...extra,age:54,roster:state?.roster,round:state?.start})),
   async wait(test){
    for(let i=0;i<150;i++){
     if(state&&test(state))return state
@@ -43,7 +44,7 @@ try{
  const all=fn=>Promise.all(peers.map(p=>p.wait(fn)))
  for(let i=0;i<6;i++){
   const p=await open(servers[i%servers.length]);peers.push(p)
-  p.send(i?'join':'create',0,null,i?{}:{mode:'duel',minutes:9,teams:false})
+  p.send(i?'join':'create',0,null,i?{}:{mode:'duel',minutes:9,teams:false,tracking})
   await all(s=>s.players?.length===i+1)
  }
  let [a,b]=peers
@@ -52,19 +53,23 @@ try{
  for(const p of peers)p.send('ready')
  const [ready]=await all(s=>s.players.every(p=>p.ready))
  assert.equal(ready.temporary,!url)
- a.send('link')
- for(const target of seats){
-  await all(s=>s.focus===target&&cueState(s).phase==='center')
-  for(const step of [1,2]){
-   peers.forEach((p,i)=>{if(seats[i]!==target)p.send('cue',0,target,{step})})
-   await all(s=>s.focus===target&&cueState(s).phase===(step===1?'tilt':'return'))
+ if(tracking==='face'){
+  a.send('link')
+  for(const target of seats){
+   await all(s=>s.focus===target&&cueState(s).phase==='center')
+   for(const step of [1,2]){
+    peers.forEach((p,i)=>{if(seats[i]!==target)p.send('cue',0,target,{step})})
+    await all(s=>s.focus===target&&cueState(s).phase===(step===1?'tilt':'return'))
+   }
+   peers.forEach((p,i)=>{if(seats[i]!==target)p.send('pair',0,target)})
   }
-  peers.forEach((p,i)=>{if(seats[i]!==target)p.send('pair',0,target)})
+  await all(s=>s.players.every(p=>p.paired))
  }
- await all(s=>s.players.every(p=>p.paired))
  a.send('start')
  const [s]=await all(s=>s.start>0)
  assert.equal(s.end-s.start,540000)
+ assert.equal(s.tracking,tracking)
+ assert.ok(s.players.every(p=>p.paired&&p.links.length===5&&!p.links.includes(p.id)))
  if(url){
   // Send concurrent bursts before replacing the two original servers.
   await delay(Math.max(0,s.start+90-Date.now()))

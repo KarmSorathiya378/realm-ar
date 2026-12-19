@@ -6,11 +6,23 @@
 | --- | --- | --- |
 | Plates | Scene motion and brightness | Moving game targets |
 | Camera check | PoseNet, with optional segmentation | Preview only |
-| Friend and multiplayer | Local face comparison and optional segmentation | Visible regions associated with the linked face |
+| Hand signal | MediaPipe Gesture Recognizer and optional segmentation | Visible hand and connected player after a two-sign sequence |
+| Player badges | Local ArUco scan | Inside a readable linked badge |
+| Friend and Face + body | Local face comparison and optional segmentation | Visible regions associated with the linked face |
 
-In multiplayer the app waits for all players to opt in before it sends camera frames to their own local workers. In Friend practice the device owner must obtain consent from their friend before starting. When others enter the scene, the comparison can process their faces too. Play privately. This is a biometric comparison for a short game session. Do not use it for authentication.
+In multiplayer the app waits for all players to opt in before it sends camera frames to their own local workers. In Friend practice the device owner must obtain consent from their friend before starting. In the face modes, when others enter the scene, the comparison can process their faces too. Play privately. This is a biometric comparison for a short game session. Do not use it for authentication.
 
-## Pipeline
+## Hand signal
+
+This mode never starts the face worker. The host can start directly after camera consent. Room membership authorizes seats for play. Each camera must independently observe the seat's signal to associate a particular hand. The six seats use distinct ordered pairs drawn from thumbs up, V sign and fist. The worker requires repeated readings over at least 180 ms per sign and allows up to 3.7 seconds from the end of the first stable sign. A copied signal can impersonate a seat. This is a game cue and cannot authenticate anyone.
+
+Each analysis checks up to four hands in a 640-pixel-wide camera crop. If none are detected, a second pass can magnify the center. The worker compares adjacent observations using movement, scale, hand side and local appearance. After a loss, an already linked hand can be reacquired for up to 1.4 seconds with close alignment and a matching 7 × 7 texture sample. Duplicate signals and ambiguous associations cancel the affected tracks. A mask covers the palm and narrow finger segments. Foreground extension requires one connected region touching both the wrist and palm. With two consecutive confirmations, the same short-term texture tracker can follow visible parts of the attached subject for up to 2.2 seconds. In hand mode this requires live segmentation. Slow devices can fall back to hands alone.
+
+Shots recheck the current pixels at the anchor and aim point at launch and arrival. Results older than 280 ms also need a second surrounding patch check. At 460 ms they expire regardless. The game sends the seat and frame age with a targeted shot. Camera images, local samples and landmarks stay on the phone. Restarting tracking clears the worker, and the next frame after a pause or a new round starts fresh.
+
+To exercise six simulated players across Redis-backed servers, set `TEST_REDIS_URL` to a disposable test database and run `TEST_TRACKING=hands node live/tests/rooms.mjs`. For a field test, try both signs on each side of the camera, then briefly step behind cover and return. Check an empty wall, an unlinked hand, crossing hands and a covered player during shot travel. Repeat in landscape on the target phones.
+
+## Face + body pipeline
 
 1. Each browser samples the same crop its rear camera displays. The tracker allows one outstanding job. The worker runs Tiny Face Detector, a 68-point landmark model and a 128-value face descriptor using a single-threaded TensorFlow.js WASM backend. During play, a second search can zoom in on the top of a segmented person near the sight, including someone high in the frame or far off center. The search keeps other detected faces for ambiguity checks. When segmentation is unavailable it tries different sizes around the sight. After an ambiguous result it rejects that frame and changes detector scale on the next one. The worker runs at most two detector passes per frame. Pinned model files download in parallel with loading the script and WebAssembly, starting when the player opts in.
 2. The host locks the roster after everyone opts in. One participant at a time receives a random left or right head tilt cue. Observers need at least two centered neutral observations spanning 125 ms or more. Each camera reports its progress to the room as a number. The tilt cue appears when every observer has a baseline. Two landmark readings with a directed change of at least 10 degrees trigger the return cue. This movement check skips the expensive identity network and enforces position and size bounds. A final upright comparison must match the original face within 0.40. The initial neutral position may be within 14 degrees of level. If the detector misses during the tilt, the worker retries a cropped, rotated view and maps the angle back to camera coordinates. This is a challenge for a casual game, not proof of liveness.
@@ -23,6 +35,8 @@ In multiplayer the app waits for all players to opt in before it sends camera fr
 The browser caches model assets. The app does not write face references or camera frames to storage or put them in room messages. Game settings, call sign and local high scores can persist. The server receives setup progress, room and combat events, including the selected opponent seat and observation age. There is no photo upload or server-side identity gallery. The phone also reports one of three timing bands at launch. A separate [optional outdoor check](../README.md#optional-outdoor-check) sends a rounded position, its uncertainty and age to the server during active multiplayer play. No positions are included in room snapshots.
 
 ## Models
+
+- Google [MediaPipe Gesture Recognizer v1](https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task) is downloaded and checked against a pinned SHA-256 at build time. For offline builds set `REALM_GESTURE_FILE` to a local copy of that file. Players download the verified model from the game origin.
 
 - [Vladmandic face-api](https://github.com/vladmandic/face-api) 1.7.15 and [TensorFlow.js WASM](https://github.com/tensorflow/tfjs/tree/master/tfjs-backend-wasm) 4.22.0. The build copies pinned weights, manifests, scripts and runtime files onto the same origin. License texts are included in the build.
 - TensorFlow PoseNet MobileNet V1 0.75, stride 16, two-byte quantized [graph](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/075/model-stride16.json) and [weights](https://storage.googleapis.com/tfjs-models/savedmodel/posenet/mobilenet/quant2/075/group1-shard1of1.bin), stored as pose75.json and pose75.bin.

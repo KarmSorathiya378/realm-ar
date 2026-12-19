@@ -319,5 +319,8 @@ dialog:has(.roomFields,.ruleset,.roster,.board){width:min(94vw,712px);box-shadow
 #life:not([data-level=practice]) .rail{background:linear-gradient(#130505b8,#33181585);width:clamp(6px,1.8vh,11px);border-radius:1px;mask-image:repeating-linear-gradient(0deg,#000 0 calc(10% - 1px),transparent calc(10% - 1px) 10%)}
 #life[data-level=""] #hpFill{background:#a1ffce}
 #game #info{border-radius:3px;background:#0c151fc2;letter-spacing:.08em;box-shadow:inset 0 -1px #fff3}
+#handCue{position:absolute;top:max(1.5vh,env(safe-area-inset-top));left:50%;transform:translateX(-50%);padding:4px 10px;background:#08121ce6;border-bottom:2px solid #59e0bb;border-radius:3px;color:#fff;font:bold clamp(12px,3.45vh,18px)/1 Barlow;letter-spacing:.045em;text-transform:uppercase;white-space:nowrap;pointer-events:none}
+#handCue:not([hidden])+#info{top:calc(max(1.5vh,env(safe-area-inset-top)) + 30px);max-width:50%;font-size:clamp(11px,3.1vh,15px)}
+#game.down #handCue{display:none}
 #game #info[data-action=retry]{background:#782420}
 #ammoCue{background:#160e06b3;padding:3px 9px;border-radius:2px}

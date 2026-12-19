@@ -1,7 +1,7 @@
 import {fullHealth,profile,stock,canCollect,collect,startReload,pulse,eligible,advance} from '../public/weapons.js'
 import {flightTime} from '../public/flight.js'
 import {maxAge} from '../public/player.js'
-import {seats,protocol,badgeProtocol,validTime,enemies,canLink,winner} from '../public/rules.js'
+import {seats,matchingProtocol,handMaxAge,validTime,enemies,canLink,winner} from '../public/rules.js'
 import {badgeMaxAge,stationAge} from '../public/badge.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:seats.length}
 function spawn(p){
@@ -19,7 +19,7 @@ export function validateAction(r,id,a){
  const p=r.players.find(q=>q.key===id),host=p&&p===r.players[0],lobby=!r.start&&!r.linking
  if(a.op==='create'){
   if(r.players.length)return no('Code occupied. Try again.')
-  if(a.tracking!==undefined&&a.tracking!=='face'&&a.tracking!=='badges')return no('Choose face tracking or player badges')
+  if(a.tracking!==undefined&&!['hands','face','badges'].includes(a.tracking))return no('Choose a player detection mode')
   return validConfig({minutes:3,teams:false,mode:'duel',...a})?yes:no('Choose a mode and 1–30 whole minutes')
  }
  if(!p&&a.op==='join'){
@@ -30,7 +30,7 @@ export function validateAction(r,id,a){
  }
  if(!p)return no('Session expired')
  if(a.op==='join'||a.op==='leave'||a.op==='tick')return yes
- if(a.op==='ready')return lobby&&a.matching===(r.tracking==='badges'?badgeProtocol:protocol)?yes:no('Refresh to use the current matching mode')
+ if(a.op==='ready')return lobby&&a.matching===matchingProtocol(r.tracking)?yes:no('Refresh to use the current matching mode')
  if(a.op==='settings')return host&&lobby&&validConfig(a)?yes:no('Only the host can set match rules in the lobby')
  if(a.op==='team'){
   const q=r.players.find(q=>q.id===a.target)
@@ -40,12 +40,14 @@ export function validateAction(r,id,a){
   }
   return lobby&&r.teams&&q&&(host||p===q)&&r.players.filter(u=>u.team!==q.team).length<3?yes:no('Team full or locked')
  }
- if(a.op==='link')return host&&lobby&&a.roster===r.roster&&canLink(r)?yes:no('Wait for everyone to get ready')
+ if(a.op==='link')return r.tracking!=='hands'&&host&&lobby&&a.roster===r.roster&&canLink(r)?yes:no('Wait for everyone to get ready')
  if(a.op==='back')return host&&!r.start&&r.linking?yes:no('Host only')
  if(a.op==='cue')return r.tracking!=='badges'&&r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
   a.target!==p.id&&!p.links.includes(a.target)&&(a.step===1||a.step===2)&&a.step>p.cue?yes:no('Inactive')
  if(a.op==='pair')return r.linking&&!r.start&&a.roster===r.roster&&r.focus&&a.target===r.focus&&
   a.target!==p.id&&!p.links.includes(a.target)?yes:no('Link the current player')
+ if(a.op==='start'&&r.tracking==='hands')return host&&lobby&&a.roster===r.roster&&canLink(r)
+  ?yes:no('Wait for everyone to enable hand tracking')
  if(a.op==='start')return host&&!r.start&&r.linking&&!r.focus&&a.roster===r.roster&&canLink(r)&&r.players.every(q=>q.paired)
   ?yes:no('Wait for every camera to link')
  if(a.op==='reset')return r.done&&host?yes:no('Host only')
@@ -73,7 +75,7 @@ export function validateAction(r,id,a){
   if(a.op==='fire'&&!flightTime(gun,a.band))return no('Inactive')
   const q=r.players.find(q=>q.id===a.target)
   if(q?.hp&&enemies(r,p,q)&&p.paired&&q.paired&&p.links.includes(q.id)&&
-    Number.isInteger(a.age)&&a.age>=0&&a.age<=(r.tracking==='badges'?badgeMaxAge:maxAge))return yes
+    Number.isInteger(a.age)&&a.age>=0&&a.age<=(r.tracking==='hands'?handMaxAge:r.tracking==='badges'?badgeMaxAge:maxAge))return yes
  }
  return no('Inactive')
 }
@@ -134,6 +136,12 @@ export function applyAction(state,id,a){
   r.players=r.players.map(q=>spawn({...q,ready:false}));r.expiry=t+3600000
  }
  if(a.op==='start'){
+  // In hands mode each camera resolves seats locally during play. This
+  // list only authorizes seats from the locked, consenting roster.
+  if(r.tracking==='hands')for(const player of r.players){
+   player.links=r.players.filter(q=>q!==player).map(q=>q.id)
+   player.paired=true
+  }
   r.restockAt=0;r.linking=false;r.start=t+3300;r.end=r.start+r.minutes*60000
   r.expiry=r.end+600000;r.players=r.players.map(spawn)
  }

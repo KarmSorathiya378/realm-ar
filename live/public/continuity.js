@@ -27,11 +27,15 @@ function patchAt(luma,w,x,y){
  return {x,y,a,score,dx:0,dy:0}
 }
 
-function seeds(image,region,w,h,face){
+function seeds(image,region,w,h,face,hand){
  const inside=new Uint8Array(w*h)
  for(const i of region.indices){
   const x=i%w,y=Math.floor(i/w)
-  if(y<(face.y+face.h*.44)*h||y>(face.y+face.h*6)*h||Math.abs(x/w-face.x)>face.w*3.85)continue
+  if(hand){
+   // Seed only the connected player near the linked wrist. Never use a
+   // different foreground subject as a source of texture.
+   if(Math.hypot(x-face.x*w,y-face.y*h)>face.w*w*10)continue
+  }else if(y<(face.y+face.h*.44)*h||y>(face.y+face.h*6)*h||Math.abs(x/w-face.x)>face.w*3.85)continue
   inside[i]=1
  }
  const points=[]
@@ -94,7 +98,7 @@ function match(p,image,w,h){
 export function followPlayer(w,h){
  let state=null
  function reset(){state=null}
- function observe({target,face,faces,mask,image,time,version,parts}){
+ function observe({target,face,faces,mask,image,time,version,parts,hand=false}){
   if(!image||image.length!==w*h||!Number.isFinite(time)||!mask||mask.length!==w*h){
    reset();return fail
   }
@@ -115,7 +119,7 @@ export function followPlayer(w,h){
    if(!face||!target||faces!==1||!main)return fail
    const region=parts[0]
    if(!region.indices.some(i=>Math.abs(i%w/w-face.x)<face.w*.18&&Math.abs(Math.floor(i/w)/h-face.y)<face.h*.18))return fail
-   const patches=seeds(image,region,w,h,face)
+   const patches=seeds(image,region,w,h,face,hand)
    if(patches.length<3)return fail
    state={time,version,target,faceAt:time,patches,verified:prev?.target===target&&time-prev.faceAt<=gap}
    return fail
@@ -146,7 +150,7 @@ export function followPlayer(w,h){
   const tiny=!main||supported.length>20&&aligned<supported.length*.65
   const island=new Uint8Array(w*h)
   if(main)for(const i of main.indices)island[i]=1
-  if(tiny&&(time-prior.faceAt>=1050||supported.length<4))return fail
+  if(tiny&&(hand||time-prior.faceAt>=1050||supported.length<4))return fail
   // Clip before building the hit mask. A lone patch cannot borrow
   // support from matches that failed the foreground check.
   const retained=neighbors(supported.filter(p=>{

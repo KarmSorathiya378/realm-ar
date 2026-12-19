@@ -1,4 +1,4 @@
-import {cueState,protocol,badgeProtocol,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel} from './rules.js'
+import {cueState,matchingProtocol,handCue,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel} from './rules.js'
 import {supplyStation} from './supply.js'
 import {onBadge} from './badge.js'
 import {damageCounter,drawAmount,combatMotion,drawPulse} from './combat.js'
@@ -251,7 +251,7 @@ function drop(){
 function send(op,target,age,extra={}){
  if(socket?.readyState===1){
   const id=++seq
-  const matching=op==='ready'?(room?.tracking==='badges'?badgeProtocol:protocol):undefined
+  const matching=op==='ready'?matchingProtocol(room?.tracking):undefined
   socket.send(JSON.stringify({...extra,op,target,seq:id,age,matching,roster:room?.roster,round:room?.start}))
   return id
  }
@@ -379,7 +379,7 @@ function readSettings(){
 }
 function form(op,code=''){
  const create=op==='create'
- const trackingField='<label>Player detection<select id=tracking><option value=face>Face + body</option><option value=badges>Player badges</option></select></label>'
+ const trackingField='<label>Player detection<select id=tracking><option value=hands>Hand signal · no face</option><option value=face>Face + body</option><option value=badges>Player badges</option></select></label>'
  popup(create?'Create room':'Join room','<div class="roomFields"><label>Call sign<input maxlength=12 id=name placeholder="Optional"></label>'+(create?trackingField:'<label>Room code<input id=code maxlength=6 autocapitalize=characters placeholder="6 characters"></label>')+'</div>'+(create?settings():'<p>Enter the code shown on the host’s screen.</p>')+loadout()+'<button class=hot id=go>'+(create?'Open lobby':'Join room')+' →</button>')
  setupLoadout()
  $('name').value=nickname
@@ -419,14 +419,14 @@ function lobby(){
   }
  }
  $('ready').onclick=enable
- $('link').onclick=()=>send('link')
+ $('link').onclick=()=>send(room.tracking==='hands'?'start':'link')
  updateLobby()
 }
 function updateLobby(){
  if(editing||!$('members'))return
  const mine=host(room)
- const badges=room.tracking==='badges'
- const key=JSON.stringify([room.temporary,room.station,room.players.map(a=>[a.id,a.name,a.ready,a.team]),cameraReady,room.mode,room.teams,room.minutes,online,badges])
+ const badges=room.tracking==='badges',hands=room.tracking==='hands'
+ const key=JSON.stringify([room.temporary,room.station,room.players.map(a=>[a.id,a.name,a.ready,a.team]),cameraReady,room.mode,room.teams,room.minutes,online,badges,hands])
  if(lobbyKey===key)return
  lobbyKey=key
  $('roomSummary').textContent=modeTitle(room)+'  /  '+room.minutes+' MIN  /  '+room.players.length+' OF 6'
@@ -448,21 +448,21 @@ function updateLobby(){
    $('wait').textContent='Select someone on the other team to swap with '+selected.name+'. Tap again to cancel.'
   }else send('team',selected.id)
  }
- const instructions=badges?'Your badge is '+me.id+'. '+badgeConsent:consent
+ const instructions=hands?'Show '+handCue(me.id)+' to each camera. Hold each sign for 1 second with the same hand. Repeat if lost. Frames stay on this phone. Play privately with consent.':badges?'Your badge is '+me.id+'. '+badgeConsent:consent
  const roomWarning=mine&&room.temporary&&room.minutes>=5
- $('rule').textContent=cameraReady&&roomWarning?'Temporary room. Long matches may disconnect. Change the timer in Rules.':instructions
+ $('rule').textContent=cameraReady&&roomWarning&&!hands?'Temporary room. Long matches may disconnect. Change the timer in Rules.':instructions
  if(room.station){
   const link=document.createElement('a')
   link.textContent=' Print one shared supply station'
   link.href='/station.html';link.target='_blank';link.rel='noopener';link.className='printStation'
   $('rule').append(link)
  }
- $('link').textContent=badges?'Link badges':'Link players'
+ $('link').textContent=hands?'Start match':badges?'Link badges':'Link players'
  $('ready').hidden=cameraReady
  $('configure').hidden=!mine
  $('link').hidden=!mine||!cameraReady
  $('link').disabled=!online||!canLink(room)
- $('wait').textContent=!online?'Reconnecting…':room.players.length<2?'Invite friends using the code above.':!room.players.every(q=>q.ready)?'Everyone must enable their camera before linking.':!canLink(room)?'Tap a team name to move a player to the other team.':mine?'All ready. Link players when everyone has joined.':'Waiting for the host to link players.'
+ $('wait').textContent=!online?'Reconnecting…':room.players.length<2?'Invite friends using the code above.':!room.players.every(q=>q.ready)?'Everyone must enable their camera.':!canLink(room)?'Tap a team name to move a player to the other team.':hands?(mine?'All ready. Start when everyone has joined.':'Waiting for the host to start.'):mine?'All ready. Link players when everyone has joined.':'Waiting for the host to link players.'
 }
 $('train').onclick=practiceMenu
 function practiceMenu(){
@@ -606,9 +606,9 @@ $('practice').onclick=()=>{
 }
 // Fetch and initialize the local models while the camera permission is
 // being handled. Never submit a camera frame until the player opts in.
-function startTracking(match,badges=false){
+function startTracking(match,badges=false,hands=false){
  tracker?.stop()
- tracker=createTracker(match,badges)
+ tracker=createTracker(match,badges,hands)
  // Camera permission may still be pending when a download fails.
  tracker.loaded.catch(()=>{})
 }
@@ -622,12 +622,13 @@ async function enable(){
  try{
   if(!navigator.mediaDevices?.getUserMedia)throw Error()
   const badges=!preview&&room.tracking==='badges'
-  startTracking(!preview,badges)
+  const hands=!preview&&room.tracking==='hands'
+  startTracking(!preview,badges,hands)
   const device=await openCamera()
   if(token!==epoch){device.getTracks().forEach(t=>t.stop());return}
   stream=device;cam.hidden=false;cam.srcObject=device
   step='model'
-  if($('ready'))$('ready').textContent=badges?'Opening badge scanner…':'Loading face model…'
+  if($('ready'))$('ready').textContent=hands?'Loading hand tracking…':badges?'Opening badge scanner…':'Loading face model…'
   if($('live'))$('live').textContent='Loading tracking…'
   await tracker.loaded
   if(token!==epoch)return
@@ -764,7 +765,10 @@ function clearCombat(){
 function begin(){
  if(!stream||!drill&&!tracker)return
  endPairing();clearCombat()
- if(!preview&&tracker)tracker.play()
+ const hands=!preview&&!drill&&room?.tracking==='hands'
+ if(!preview&&tracker)tracker.play(hands?me.links:[])
+ $('handCue').hidden=!hands
+ $('handCue').textContent=hands?'Your signal  ·  '+handCue(me.id):''
  if(drill){
   clock=0;me=Object.assign(drill.state,{hp:fullHealth,next:0,shield:0})
   room={players:[me],start:me.start,end:me.end,mode:'range'}
@@ -1107,7 +1111,10 @@ function showTracking(status){
  }
  const text={
   respawn:'Waiting for respawn',
-  search:preview?'Show one player in the camera':drill?'Looking for your friend':room?.tracking==='badges'?'Find an opponent’s badge':'Bring their face into view',
+  signal:'Hand seen · waiting for player signal',
+  nextSign:'First sign seen · waiting for second',
+  conflict:'Overlapping hands · move apart',
+  search:room?.tracking==='hands'?'Aim at a player’s hand signal':preview?'Show one player in the camera':drill?'Looking for your friend':room?.tracking==='badges'?'Find an opponent’s badge':'Bring their face into view',
   confirm:'Finding player…',
   unverified:'Person in view · show face',
   closer:'Move closer to identify',
@@ -1164,7 +1171,7 @@ function renderPlayers(t,ray){
  ctx.fillStyle=color;ctx.fillRect(-48,-19,2,20)
  ctx.font='bold 14px Barlow';ctx.textAlign='center';ctx.fillStyle='white'
  const name=preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):drill?.friend?'FRIEND':ally?'ALLY · '+p.name:p.name
- const mode=a.follow?' · TRACK':a.faceOnly?' · FACE ONLY':''
+ const mode=a.hand&&!a.body?' · HAND':a.follow?' · TRACK':a.faceOnly?' · FACE ONLY':''
  ctx.fillText(name.toUpperCase()+mode,0,-4,87)
  ctx.fillStyle=color;if(!local)ctx.fillRect(-48,1,96*p.hp/fullHealth,2)
  ctx.restore()

@@ -32,7 +32,7 @@
       ]
     },
     {
-      "source": "/(face-api.js|vision_wasm_.*.js|.*.wasm|.*.bin|.*.tflite|.*-weights_manifest.json)",
+      "source": "/(face-api.js|vision_wasm_.*.js|.*.wasm|.*.bin|.*.tflite|.*.task|.*-weights_manifest.json)",
       "headers": [
         {
           "key": "Cache-Control",

@@ -53,6 +53,12 @@ for(const [data,params] of [
 const expired=start()
 for(let dt=120;dt<followWindow;dt+=120)assert.equal(expired().target,'Echo')
 assert.ok(!expired().matched)
+const handFollow=followPlayer(w,h)
+for(const time of [0,120]){
+ handFollow.observe({...frame(),target:'Nova',version:1,time,hand:true,face,faces:1})
+}
+assert.equal(handFollow.observe({...frame({move:1}),version:1,time:230,hand:true,faces:0}).target,'Nova')
+assert.ok(!handFollow.observe({...frame(),version:1,time:345,hand:true,faces:0,mask:new Float32Array(w*h)}).matched)
 const isolated=start()
 const absent={mask:new Float32Array(w*h)}
 assert.equal(isolated({hand:true},absent).target,'Echo')

@@ -3,6 +3,14 @@ export const teamNames=['Ember','Frost']
 export const maxMinutes=30
 export const protocol='guided-v4'
 export const badgeProtocol='badges-v2'
+export const handProtocol='hands-v1'
+export const handFreshAge=280,handMaxAge=460
+const thumb='Thumb_Up',v='Victory',fist='Closed_Fist'
+const signs=[[thumb,v],[v,thumb],[thumb,fist],[v,fist],[fist,thumb],[fist,v]]
+export const handSigns=id=>signs[seats.indexOf(id)]
+export const handLabel=sign=>({[thumb]:'Thumb up',[v]:'V sign',[fist]:'Fist'})[sign]
+export const handCue=id=>handSigns(id).map(handLabel).join(' → ')
+export const matchingProtocol=mode=>mode==='hands'?handProtocol:mode==='badges'?badgeProtocol:protocol
 export const enemies=(r,a,b)=>!!(a&&b&&a.id!==b.id&&(!r.teams||a.team!==b.team))
 export const validTime=n=>Number.isInteger(n)&&n>=1&&n<=maxMinutes
 export const modeTitle=r=>(r.teams?'Teams':'Free for all')+' · '+(r.mode==='royale'?'One life':'Respawns')

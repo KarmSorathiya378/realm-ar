@@ -18,6 +18,24 @@ for(const [file,hash] of [
 }
 await rm(out,{recursive:true,force:true})
 await mkdir(out)
+// Vendor a fixed Google MediaPipe bundle at build time. Never fetch models
+// across origins on a player's phone. A local mirror can seed offline builds.
+const handModel='gesture_recognizer.task'
+const expected='97952348cf6a6a4915c2ea1496b4b37ebabc50cbbf80571435643c455f2b0482'
+async function loadHands(){
+ if(process.env.REALM_GESTURE_FILE)return readFile(process.env.REALM_GESTURE_FILE)
+ const url='https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/'+handModel
+ for(let attempt=1;attempt<=3;attempt++){
+  try{
+   const response=await fetch(url,{signal:AbortSignal.timeout(30000)})
+   if(!response.ok)throw Error('Gesture model download failed ('+response.status+')')
+   return Buffer.from(await response.arrayBuffer())
+  }catch(error){if(attempt===3)throw error}
+ }
+}
+const model=await loadHands()
+if(createHash('sha256').update(model).digest('hex')!==expected)throw Error('Gesture model integrity check failed')
+await writeFile(new URL(handModel,out),model)
 for(const file of ['index.html','icon.svg','p17.webp','r7.webp','v9.webp','client.js','flight.js','proximity.js','combat.js','supply.js','badge.js','tracker.js','visible.js','player.js','rules.js','segment.tflite','pose.mjs','posenet.bin','posenet.json','pose75.bin','pose75.json','weapons.js','scene.js','effects.js','sound.js','foley.wav','range.js','style.css','barlow-condensed.woff2','teko.woff2','cover.webp']){
  await cp(new URL(file,dir),new URL(file,out))
 }
@@ -52,5 +70,6 @@ for(const simd of ['','nosimd_'])for(const ext of ['js','wasm']){
 }
 await build({entryPoints:[new URL("pose-worker.js",dir).pathname],outfile:new URL("pose-worker.js",out).pathname,bundle:true,minify:true,format:"iife",target:"es2020"})
 await build({entryPoints:[new URL("view.js",dir).pathname],outfile:new URL("view.js",out).pathname,bundle:true,minify:true,format:"esm",target:"es2020"})
+await build({entryPoints:[new URL("hand-worker.js",dir).pathname],outfile:new URL("hand-worker.js",out).pathname,bundle:true,minify:true,format:"iife",target:"es2020"})
 await build({entryPoints:[new URL("badge-worker.js",dir).pathname],outfile:new URL("badge-worker.js",out).pathname,bundle:true,minify:true,format:"iife",target:"es2020"})
 console.log('Built REALM into dist/')

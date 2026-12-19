@@ -1,3 +1,4 @@
+import {handFreshAge,handMaxAge} from './rules.js'
 import {crop} from './scene.js'
 import {acquire,duplicate,freshAge,maxAge,stillVisible,faceShift} from './player.js'
 import {onTorso} from './pose.mjs'
@@ -41,8 +42,8 @@ export function filterPose(){
 
 // Use one inference at a time, with no queue of stale camera frames.
 // On worker failure, discard all observations and start a lighter worker.
-export function createTracker(matching=false,badges=false){
- const limit=badges?badgeMaxAge:maxAge
+export function createTracker(matching=false,badges=false,hands=false){
+ const limit=hands?handMaxAge:badges?badgeMaxAge:maxAge
  const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true})
  let status={status:'search'},running=false,started=0,seq=0,previousFrame=-1,version=0
  let process=filterPose(),job=0,ready=false,stopped=false,accept,reject
@@ -84,7 +85,7 @@ export function createTracker(matching=false,badges=false){
   reduced=retries>=2||!!(retries&&reference)
   slow=stalls=0
   let active
-  const workerPath=badges?'/badge-worker.js':'/pose-worker.js?'+(matching?'match=1&':'')+(retries?'compact=1':'')
+  const workerPath=hands?'/hand-worker.js':badges?'/badge-worker.js':'/pose-worker.js?'+(matching?'match=1&':'')+(retries?'compact=1':'')
   try{active=worker=new Worker(workerPath)}
   catch{return fail()}
   timer=setTimeout(fail,matching?26000:12000)
@@ -159,7 +160,7 @@ export function createTracker(matching=false,badges=false){
    // Retain more source pixels for distant faces. The detector still
    // downsamples to its fixed inference size, while the landmark and
    // descriptor crops use the original detail. Badges keep their own scale.
-   const W=matching?(badges||enroll?576:Math.min(compact?960:1152,Math.max(576,video.videoWidth))):(reduced?193:257)
+   const W=hands?640:matching?(badges||enroll?576:Math.min(compact?960:1152,Math.max(576,video.videoWidth))):(reduced?193:257)
    const H=matching?Math.max(160,Math.round(W*h/w)):(reduced?113:161)
    if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H}
    try{
@@ -177,12 +178,19 @@ export function createTracker(matching=false,badges=false){
   if(!status.matched)return status
   const f=status.anchor||status.head
   if(!f)return {status:'search'}
-  if(!badges&&!status.follow&&status.frame!==video.currentTime){
+  if(!badges&&!status.follow&&(!hands||!status.body)&&status.frame!==video.currentTime){
    status.frame=video.currentTime
    status.move=translation(video,w,h,f)
   }
   const dx=status.move?.x||0,dy=status.move?.y||0
-  if(t-status.captured>freshAge&&(!status.checked||t-status.checked>=60)){
+  if(hands&&t-status.captured>handFreshAge){
+   // Under load only keep an older observation if both the center and
+   // surrounding palm still align on the CURRENT camera frame.
+   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,true,dx,dy)||
+      !compare(video,w,h,f.x,f.y,f.w*1.4,f.h*1.4,true,true,dx,dy)){
+    status={status:'search'};return status
+   }
+  }else if(!hands&&t-status.captured>freshAge&&(!status.checked||t-status.checked>=60)){
    status.checked=t
    if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,true,dx,dy)){
     status={status:'search'};return status
@@ -227,7 +235,7 @@ export function createTracker(matching=false,badges=false){
    catch{return null}
   }
   const dx=a.move?.x||0,dy=a.move?.y||0
-  const f=a.anchor||a.head,strict=!!a.follow||badges||performance.now()-a.captured>freshAge
+  const f=a.anchor||a.head,strict=hands||!!a.follow||badges||performance.now()-a.captured>freshAge
   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict,dx,dy))return null
   if(!compare(video,w,h,x-dx,y-dy,.034*h/w,.034,false,strict,dx,dy))return null
   const age=Math.ceil(performance.now()-a.captured)
@@ -240,7 +248,7 @@ export function createTracker(matching=false,badges=false){
   dispose();retries=1;start()
  }
  function forget(){
-  if(!badges)for(const v of Object.values(book))v.fill(0)
+  if(!hands&&!badges)for(const v of Object.values(book))v.fill(0)
   book=Object.create(null);reference=null;enroll=false;direction=0;clear()
  }
  start()
@@ -251,7 +259,10 @@ export function createTracker(matching=false,badges=false){
    target=id;direction=tilt;reference=null;enroll=true;clear()
   },
   wait(){enroll=false;direction=0;reference=null;clear()},
-  play(){enroll=false;direction=0;reference=Object.keys(book).length?book:null;clear()},
+  play(ids=[]){
+   if(hands)book=Object.fromEntries(ids.map(id=>[id,true]))
+   enroll=false;direction=0;reference=Object.keys(book).length?book:null;clear()
+  },
   linked(id){return !!book[id]},
   get paired(){return !!reference},
   retry(){if(!stopped&&status.status==='failed'){retries=1;start()}},

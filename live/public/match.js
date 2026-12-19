@@ -192,7 +192,9 @@ export async function loadMatcher(){
    if(result.face){
     const {x,y,h:height}=result.face
     recent={x,y,height,at:time}
-    detailPass=misses=0
+    // Keep the detail scale that actually resolved this face. Resetting
+    // it on success made small targets alternate between found and lost.
+    misses=0
    }
    else if(result.status==='multiple'||++misses>=2){
     // A uniform miss on an empty scene can stay at the cheapest scale.

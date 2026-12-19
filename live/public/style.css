@@ -34,8 +34,19 @@ header button{width:44px;padding:0;background:#121b2285;font-size:23px}
 h1,h2{font:bold clamp(38px,9.6vh,80px)/.94 Teko,Impact,sans-serif;letter-spacing:.015em;margin:0;text-transform:uppercase}
 h1{padding:5px 0 0 12px;position:relative;text-shadow:0 3px 12px #08090983}
 h1:before{content:"";position:absolute;left:0;top:14%;width:4px;height:69%;background:var(--a)}
-#weaponIndex{font:bold clamp(11px,2.75vh,15px) monospace;letter-spacing:.09em;color:#bdccd6;margin-right:auto}
+#weaponIndex{white-space:nowrap;font:bold clamp(11px,2.75vh,15px) monospace;letter-spacing:.09em;color:#bdccd6;margin-right:auto}
 #armory .heading{gap:1.4vw}
+#inspect{font:600 clamp(13px,3vh,16px) Barlow;color:#f2e4cc;min-height:34px;gap:6px;padding:0 10px;background:#0d151a9c;border-color:#e9c28670}
+#inspect svg{color:var(--a)}
+dialog:has(#turntable,.fallback){width:min(93vw,900px);background:radial-gradient(ellipse at 52% 56%,#405663,#101820 75%);overflow:hidden}
+#turntable,.fallback{width:100%;height:min(56dvh,510px);display:block;object-fit:contain;touch-action:none;cursor:grab;filter:drop-shadow(2px 14px 11px #0007)}
+#turntable:active{cursor:grabbing}
+.inspectHint{display:block;text-align:center;letter-spacing:.08em;text-transform:uppercase;font:600 14px Barlow;color:#d1dae0;margin:5px}
+@media(max-width:735px){
+ #steppers{display:none!important}
+ #inspect{min-width:38px;padding:0 7px}
+}
+@media(max-width:555px){#armory .heading h1{font-size:27px}#weaponIndex{display:none}}
 #steppers{display:flex;gap:5px}
 #steppers i{width:clamp(13px,2.5vw,36px);height:4px;background:#e8f1f34f;transform:skew(-24deg)}
 #steppers .selected{background:var(--a);box-shadow:0 0 12px #ff983340}
@@ -233,6 +244,11 @@ dialog:has(.roomFields,.ruleset,.roster,.board){width:min(94vw,712px);box-shadow
 @media(max-width:485px){.actions:has(.badgeSheet){flex-wrap:wrap}.badgeSheet{min-width:85px}.badgeLabel{font-size:12px}}
 #wait{color:#b6c2cf;display:block;margin-top:6px;font-size:15px}
 #rule{font-size:14px;line-height:1.23;margin:9px 0;color:#ddd}
+.outdoor{display:flex;align-items:center;gap:11px;padding:6px 10px;margin:7px 0 10px;border:1px solid #9cbdcd37;border-radius:4px;background:#0b151e;color:#bbc9d1;font:14px/1.2 Barlow;letter-spacing:.15px;cursor:pointer}
+.outdoor input{flex:none;width:19px;height:19px;min-height:0;accent-color:var(--a);margin:0;padding:0}
+.outdoor span{color:#c0d2dc}
+.outdoor b{font-weight:600;color:#f5dfb8}
+.outdoor:has(input:checked){border-color:#ffc06799}
 #error:empty{display:none}
 .board{display:grid;gap:3px;margin:4px 0 11px}
 .entry{display:grid;grid-template-columns:24px minmax(0,2fr) 1fr .8fr .7fr 1fr;min-height:clamp(28px,8vh,42px)}

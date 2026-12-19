@@ -27,7 +27,8 @@ function finish(type){
   const img=ctx.createImageData(w,h)
   for(let i=0;i<w*h;i++){
    const x=i%w,y=i>>8
-   const fabric=type==='canvas'?Math.sin((x+2*y)*1.57)*24+Math.sin((x-y)*1.57)*14:0
+   const fabric=type==='canvas'?Math.sin((x+2*y)*1.57)*34+Math.sin((x-y)*1.57)*21:
+    type==='hide'?18*Math.sin((x+y)*.79)*Math.cos((y-x)*.79):type==='steel'?5*Math.sin(x*3.11):0
    let value=Math.round(218+(rnd()-.5)*(type==='steel'?30:45)+fabric)
    img.data.set([value,value,value,255],i*4)
   }
@@ -49,13 +50,14 @@ export function palette(){
  const steel=finish('steel'),cloth=finish('canvas'),hide=finish('hide')
  const mat=(color,metalness=.64,roughness=.42,map=steel)=>new T.MeshStandardMaterial({color,metalness,roughness,map,roughnessMap:map})
  const fabric=(c)=>mat(c,.03,.96,cloth)
+ const grain=(c)=>mat(c,.04,.84,hide)
  return {
-  dark:mat(0x181e22,.52,.53),frame:mat(0x404748,.68,.5),graphite:mat(0x2e3538,.6,.53),steel:mat(0x777e83,.78,.36),
-  ember:mat(0xe86025,.39,.35),ice:mat(0x87f6fd,.45,.31),blue:mat(0x0ec4de,.48,.36),
+  dark:mat(0x181e22,.52,.53),frame:mat(0x515961,.7,.52),graphite:mat(0x373f48,.68,.52),steel:mat(0x777e83,.78,.36),
+  ember:mat(0xe86025,.39,.35),ice:mat(0x87f6fd,.45,.31),blue:mat(0x128fa6,.56,.45),
   bronze:mat(0x78664d,.52,.52),sand:mat(0xa0927e,.3,.66),brass:mat(0xffbe51,.78,.27),copper:mat(0xc1743d,.72,.3),
   black:mat(0x0d1115,.15,.77),rubber:mat(0x282729,.08,.88,hide),grip:mat(0x504a42,.09,.8,hide),
-  leather:mat(0x292a31,.16,.59,hide),guard:mat(0x3b3c43,.18,.52,hide),cloth:fabric(0x384050),
-  fatigue:fabric(0x1e2630),cuff:fabric(0x222629),welt:fabric(0x737584),strap:mat(0x49556a,.6,.35),
+  leather:grain(0x333537),guard:grain(0x47494a),cloth:fabric(0x383e43),
+  fatigue:fabric(0x252c31),cuff:fabric(0x212427),welt:fabric(0x8b8374),strap:mat(0x49556a,.6,.35),
   glass:new T.MeshBasicMaterial({color:0x339b9c,opacity:.13,transparent:true,depthWrite:false}),
   paint:mat(0xe2d5b2,.14,.78),red:new T.MeshBasicMaterial({color:0xff4717,toneMapped:false})
  }
@@ -121,7 +123,7 @@ export function batch(g){
   geo.applyMatrix4(inv.clone().multiply(o.matrixWorld))
   const {position:p,normal:n,uv}=geo.attributes
   if(o.material.isMeshStandardMaterial&&!o.material.userData.keepUV){
-   const freq=o.material.metalness>.2?4:7
+   const freq=o.material.metalness>.2?5:12
    for(let i=0;i<p.count;i++){
     const x=Math.abs(n.getX(i)),y=Math.abs(n.getY(i)),z=Math.abs(n.getZ(i))
     uv.setXY(i,(x>y&&x>z?p.getZ(i):p.getX(i))*freq,(y>z&&y>x?p.getZ(i):p.getY(i))*freq)
@@ -142,7 +144,7 @@ export function batch(g){
    for(let i=0;i<n.count;i++){
     const y=n.getY(i)
     const bevel=1-Math.max(Math.abs(n.getX(i)),Math.abs(y),Math.abs(n.getZ(i)))
-    const wear=m.metalness>.4?bevel*(.44+.77*Math.abs(Math.sin(p.getZ(i)*357+p.getX(i)*185))):0
+    const wear=m.metalness>.4?bevel*(.62+1.45*Math.abs(Math.sin(p.getZ(i)*357+p.getX(i)*185))):0
     const ao=.83+Math.min(0,y)*.23+.13*Math.max(0,y)
     colors[3*i]=colors[3*i+1]=colors[3*i+2]=ao+wear
    }

@@ -1,10 +1,11 @@
 import {fullHealth,profile,stock,canCollect,collect,startReload,pulse,eligible,advance} from '../public/weapons.js'
+import {flightTime} from '../public/flight.js'
 import {maxAge} from '../public/player.js'
 import {seats,protocol,badgeProtocol,validTime,enemies,canLink,winner} from '../public/rules.js'
 import {badgeMaxAge,stationAge} from '../public/badge.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:seats.length}
 function spawn(p){
- return {...p,...stock(),hp:fullHealth,impact:null,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
+ return {...p,...stock(),hp:fullHealth,pending:[],blocked:0,impact:null,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
 }
 export function setup(players){
  return {mode:'duel',minutes:3,teams:false,station:false,restockAt:0,points:[0,0],roster:0,linking:false,focus:null,tilt:0,
@@ -48,9 +49,14 @@ export function validateAction(r,id,a){
  if(a.op==='start')return host&&!r.start&&r.linking&&!r.focus&&a.roster===r.roster&&canLink(r)&&r.players.every(q=>q.paired)
   ?yes:no('Wait for every camera to link')
  if(a.op==='reset')return r.done&&host?yes:no('Host only')
- if(!r.start||r.done||a.t<r.start||a.t>=r.end||!p.hp||!Number.isSafeInteger(a.seq)||a.seq<=p.seq||
+ if(!r.start||r.done||a.t<r.start||a.t>=r.end||!p.hp||!Number.isSafeInteger(a.seq)||a.seq<=0||(a.op!=='impact'&&a.seq<=p.seq)||
   a.round!==r.start||a.roster!==r.roster)return no('Inactive')
  const gun=profile(p.weapon)
+ const impact=a.op==='impact'
+ if(impact){
+  const shot=p.pending?.find(v=>v.id===a.shot&&v.target===a.target)
+  if(!shot||a.t<shot.due||a.t>shot.due+550)return no('Inactive')
+ }
  const cycling=p.reload>0&&a.t<p.reload
  const ammo=p.reload&&!cycling?gun.capacity:p.ammo
  if(a.op==='shield'&&a.t>=p.next)return yes
@@ -62,8 +68,9 @@ export function validateAction(r,id,a){
  const busy=p.throwAt&&a.t<p.throwAt+pulse.lock
  if(a.op==='reload'&&!busy&&!cycling&&p.spares&&ammo<gun.capacity)return yes
  const blast=a.op==='burst'&&p.blastAt&&a.t>=p.blastAt&&a.t<=p.blastAt+900
- if(blast||a.op==='fire'&&ammo&&!cycling&&!busy&&eligible(p,a.t,gun.interval)){
-  if(a.target==null)return yes
+ if(impact||blast||a.op==='fire'&&ammo&&!cycling&&!busy&&eligible(p,a.t,gun.interval)){
+  if(a.target==null)return impact?no('Inactive'):yes
+  if(a.op==='fire'&&!flightTime(gun,a.band))return no('Inactive')
   const q=r.players.find(q=>q.id===a.target)
   if(q?.hp&&enemies(r,p,q)&&p.paired&&q.paired&&p.links.includes(q.id)&&
     Number.isInteger(a.age)&&a.age>=0&&a.age<=(r.tracking==='badges'?badgeMaxAge:maxAge))return yes
@@ -132,6 +139,7 @@ export function applyAction(state,id,a){
  }
  if(r.start&&!r.done){
   for(const q of r.players){
+   q.pending=(q.pending||[]).filter(s=>t<=s.due+550&&r.players.some(v=>v.id===s.target&&v.hp))
    if(q.reload&&t>=q.reload){q.reload=0;q.ammo=profile(q.weapon).capacity}
    if(q.respawn&&t>=q.respawn){
     Object.assign(q,stock());q.respawn=0;q.hp=fullHealth;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0;q.by=null
@@ -144,16 +152,21 @@ export function applyAction(state,id,a){
   if(a.op==='reload'){startReload(p,gun,t);p.seq=a.seq}
   if(a.op==='fire'){
    advance(p,t,gun.interval);p.seq=a.seq;p.shot++
+   if(a.target)p.pending.push({id:a.seq,target:a.target,due:t+flightTime(gun,a.band)})
    if(!--p.ammo)startReload(p,gun,t)
   }
   if(a.op==='burst'){p.blastAt=0;p.seq=a.seq}
-  if(a.op==='fire'||a.op==='burst'){
-   const q=r.players.find(u=>u.id===a.target&&u!==p&&u.hp&&u.shield<=t)
-   if(q){
+  if(a.op==='impact')p.pending=p.pending.filter(v=>v.id!==a.shot)
+  if(a.op==='impact'||a.op==='burst'){
+   const q=r.players.find(u=>u.id===a.target&&u!==p&&u.hp)
+   if(q&&!a.outside&&q.shield>t&&a.op==='impact')p.blocked=a.shot
+   if(q&&!a.outside&&q.shield<=t){
     const damage=Math.min(a.op==='burst'?pulse.damage:gun.damage,q.hp)
-    p.impact={seq:a.seq,target:q.id,damage,t}
+    p.impact={seq:(p.impact?.seq||0)+1,shot:a.op==='impact'?a.shot:a.seq,target:q.id,damage,t}
     q.hp-=damage
     if(!q.hp){
+     q.pending=[]
+     for(const u of r.players)u.pending=u.pending.filter(s=>s.target!==q.id)
      p.score++;p.streak++;r.points[p.team]++;q.streak=0;q.deaths++;q.by=p.name;q.reload=q.blastAt=0
      r.kill={n:(r.kill?.n||0)+1,from:p.name,to:q.name,t}
      if(r.mode!=='royale')q.respawn=t+3000
@@ -171,5 +184,5 @@ export function isGameOver(r){
  return r.done?{over:true,winner:winner(r)}:{over:false}
 }
 export function viewFor(r,id){
- return {...r,me:r.players.find(q=>q.key===id)?.id,players:r.players.map(({key,seen,...q})=>q)}
+ return {...r,me:r.players.find(q=>q.key===id)?.id,players:r.players.map(({key,seen,pending,...q})=>q)}
 }

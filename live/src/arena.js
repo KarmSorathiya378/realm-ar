@@ -1,6 +1,7 @@
 import {createServer} from 'node:http'
 import {WebSocketServer} from 'ws'
 import Redis from 'ioredis'
+import {lifetime,validCell,separated} from '../public/proximity.js'
 import {setup,validateAction,applyAction,viewFor} from './logic.js'
 
 // Write and notify in one operation. Conflicting actions retry against the newer revision.
@@ -13,6 +14,7 @@ return 1`
 export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve}={}){
  const server=createServer(serve||((_,res)=>res.writeHead(426).end('WebSocket required')))
  const sockets=new WebSocketServer({server,maxPayload:768,perMessageDeflate:false})
+ const fixes=new Map()
  const memory=new Map(), rooms=new Map(), subscriptions=new Map(), writes=new Map()
  let db,sub
  function connect(){
@@ -22,11 +24,41 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
   for(const conn of [db,sub])conn.on('error',()=>console.warn('Room store connection interrupted'))
   sub.on('message',(channel,json)=>broadcast(channel,JSON.parse(json)))
  }
+ // Location values live outside the room document and pub/sub channel.
+ // An expiring key contains only the most recent rounded fix for this round.
+ const fixKey=(channel,start,id)=>channel+':near:'+start+':'+id
+ async function forgetFix(client){
+  const key=client.fix
+  if(!key)return
+  client.fix=null
+  if(db)await db.del(key)
+  else{clearTimeout(fixes.get(key)?.timer);fixes.delete(key)}
+ }
+ async function updateFix(client,s,p,a){
+  if(a.op==='forget')return forgetFix(client)
+  if(client.ws.readyState!==1||!s.start||s.done||a.t<s.start||a.t>=s.end||!p?.hp||s.start!==a.round||
+   s.roster!==a.roster||!validCell(a)||a.t-client.updated<900)return
+  client.updated=a.t
+  const key=client.fix=fixKey(client.channel,s.start,p.id)
+  const value={at:a.t-a.age,cell:a.cell,error:a.error}
+  const ttl=Math.min(s.end-a.t,lifetime-a.age)
+  if(db)await db.set(key,JSON.stringify(value),'PX',ttl)
+  else{
+   clearTimeout(fixes.get(key)?.timer)
+   fixes.set(key,{value,timer:setTimeout(()=>fixes.delete(key),ttl).unref()})
+  }
+ }
+ async function outside(channel,s,p,target,t){
+  const keys=[p.id,target].map(id=>fixKey(channel,s.start,id))
+  const data=db?(await db.mget(...keys)).map(v=>v&&JSON.parse(v)):keys.map(k=>fixes.get(k)?.value)
+  return separated(data[0],data[1],t)
+ }
  function broadcast(channel,s){
   for(const client of rooms.get(channel)||[]){
    if(!client.active||s.version<=client.version)continue
    client.version=s.version
    const p=s.players.find(q=>q.key===client.key)
+   if(client.fix&&(!p?.hp||s.done||!s.start))forgetFix(client).catch(()=>{})
    if(!p){client.ws.close(1000,'Left');continue}
    client.send({...viewFor(s,client.key),temporary:!db,t:Date.now()})
    clearTimeout(client.timer)
@@ -59,8 +91,19 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
    const version=(s.version||0)+1
    if(s.expiry&&t>s.expiry)s=setup([])
    for(const seat of [...s.players])if(t-seat.seen>21000)s=applyAction(s,seat.key,{op:'leave',t})
-   const a={...msg,t}
+   const a={...msg,t,outside:false}
    if(!s.players.some(p=>p.key===key)&&client.active){ws.close(1000,'Expired');return}
+   const p=s.players.find(q=>q.key===key)
+   if(client.active&&(a.op==='fix'||a.op==='forget'))return updateFix(client,s,p,a)
+   // Network jitter can collapse the interval between packets. Requeue
+   // confirmations at the server deadline without blocking other players.
+   if(a.op==='impact'&&a.round===s.start){
+    const shot=p?.pending?.find(q=>q.id===a.shot&&q.target===a.target)
+    if(shot&&t<shot.due){
+     setTimeout(()=>{if(ws.readyState===1)client.queue(msg)},shot.due-t).unref()
+     return
+    }
+   }
    const check=validateAction(s,key,a)
    if(!check.ok){
     if(check.error==='Inactive'&&client.active&&['fire','reload','collect'].includes(a.op)){
@@ -71,6 +114,9 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
      client.send({error:check.error,retry})
     }
     return
+   }
+   if(a.target&&(a.op==='impact'||a.op==='burst')&&client.fix){
+    a.outside=await outside(channel,s,p,a.target,t)
    }
    const next={...applyAction(s,key,a),version}
    const json=JSON.stringify(next)
@@ -83,6 +129,7 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
    else memory.delete(channel)
    client.active=true
    broadcast(channel,next)
+   if(a.outside)client.send({outside:true})
    return
   }
   ws.close(1013,'Retry')
@@ -95,7 +142,7 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
   }
   const channel='realm:v3:'+room
   let packets=0,since=Date.now()
-  const client={ws,channel,active:false,version:0,send:data=>{if(ws.readyState===1)ws.send(JSON.stringify(data))}}
+  const client={ws,channel,updated:0,active:false,version:0,send:data=>{if(ws.readyState===1)ws.send(JSON.stringify(data))}}
   function fail(){
    client.send({error:'Match service unavailable. Try again shortly.'});ws.close(1011)
   }
@@ -111,6 +158,7 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
   const pulse=setInterval(()=>{if(client.active&&ws.readyState===1)client.queue({op:'tick'})},5500)
   ws.on('error',()=>ws.terminate())
   ws.on('close',()=>{
+   forgetFix(client).catch(()=>{})
    clearInterval(pulse);clearTimeout(joinTimer);clearTimeout(client.timer)
    const set=rooms.get(channel)
    if(!set)return
@@ -126,7 +174,7 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
   })
   ws.on('message',(bytes,binary)=>{
    if(Date.now()-since>1000){since=Date.now();packets=0}
-   if(++packets>35||binary){ws.close(1008);return}
+   if(++packets>46||binary){ws.close(1008);return}
    let a
    try{a=JSON.parse(bytes.toString())}catch{return}
    if(!a||typeof a.op!=='string'||a.op==='tick')return

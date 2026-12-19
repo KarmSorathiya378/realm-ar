@@ -27,6 +27,12 @@ function tubeSight(g,m){
   const a=j*PI/20
   box(scope,m.dark,.052*Math.cos(a),.052*Math.sin(a),.044,.002,.003,.008,0).rotation.z=a
  }
+ // Recessed ocular, white index ticks and a shallow inner baffle.
+ for(let i=-6;i<=6;i++){
+  const a=i*.115,len=i%3?.002:.004
+  box(scope,i?m.paint:m.ember,.046*Math.sin(a),.046*Math.cos(a),.0536,.00092,len,.0008,0).rotation.z=-a
+ }
+ for(let j=0;j<5;j++)ring(.012+j*.006,.0412,.0008,m.black)
  const glass=add(scope,new T.CircleGeometry(.041,48),m.glass,0,0,-.011)
  glass.rotation.x=.08
  for(const s of [-1,1]){
@@ -76,6 +82,11 @@ export function carbine(root,m,compact=false){
   box(butt,m.black,0,-.016,.132,.077,.102,.019,.007)
  }
  for(let s of [-1,1]){
+  // Strengthening ribs with inset panel details on each receiver.
+  for(let j=0;j<3;j++){
+   box(g,m.frame,s*.038,-.027,-.048+.019*j,.008,.019,.014,.002).rotation.x=-.19
+   box(g,m.dark,s*.0423,-.027,-.048+.019*j,.001,.015,.009,0).rotation.x=-.19
+  }
   box(g,m.black,s*.037,.011,.03,.003,.028,.17,.001)
   box(g,m.frame,s*.038,-.007,.011,.004,.009,.231,.001)
   box(g,m.bronze,s*.038,-.031,-.044,.006,.047,.104,.003)
@@ -94,6 +105,13 @@ export function carbine(root,m,compact=false){
  cyl(bolt,m.graphite,-.049,.011,.056,.008,.027,'x')
  cyl(bolt,m.dark,-.064,.011,.056,.011,.012,'x',10)
  box(bolt,m.black,.04,.011,.031,.002,.015,.051)
+ for(const side of [-1,1]){
+  for(let j=0;j<7;j++)box(bolt,m.dark,side*.04,.011,-.038+.006*j,.001,.017,.002,0).rotation.x=-.27
+  box(bolt,m.frame,side*.04,.011,.022,.002,.014,.047,.001)
+  box(bolt,m.dark,side*.041,.011,.022,.001,.008,.029,0)
+ }
+ for(let j=0;j<4;j++)cyl(bolt,m.frame,-.06-j*.003,.011,.056,.0116,.0012,'x',14)
+
  box(g,m.graphite,0,-.051,-.044,.087,.044,.108,.008)
  box(g,m.bronze,0,-.047,-.045,.09,.036,.109,.005)
  box(g,m.black,0,-.067,-.045,.093,.013,.113,.003)
@@ -123,7 +141,8 @@ export function carbine(root,m,compact=false){
  box(g,m.dark,0,.052,(end+.145)/2,.044,.014,.145-end)
  for(let j=0;j<(compact?24:32);j++){
   const z=.141-j*.0163
-  box(g,m.frame,0,.061,z,.049,.009,.011,.001)
+  box(g,compact?m.frame:m.graphite,0,.061,z,.049,.009,.011,.001)
+  box(g,m.dark,0,.0656,z,.031,.0006,.006,0)
   box(g,m.steel,0,.0655,z+.004,.044,.0006,.0006,0)
  }
  const tip=compact?-.389:-.578
@@ -145,6 +164,13 @@ export function carbine(root,m,compact=false){
   cyl(g,m.graphite,0,.069,-.371,.009,.042,'x')
  }
  box(g,m.red,0,.079,compact?-.24:-.371,.003,.019,.004)
+ // Relief around the muzzle is visible when turning the model in the armory.
+ cyl(g,m.dark,0,.01,tip-.0002,compact?.026:.017,.002,'z',28)
+ cyl(g,m.black,0,.01,tip-.0014,compact?.016:.011,.001,'z',28)
+ for(let i=0;i<8;i++){
+  const r=compact?.022:.014,a=i*PI/4
+  cyl(g,m.black,r*Math.sin(a),.01+r*Math.cos(a),tip-.0014,.002,.001,'z',8)
+ }
  // Curved magazine with separate feed lips and a visible top round.
  box(mag,m.graphite,0,-.117,-.046,.056,.143,.082,.007)
  box(mag,m.dark,0,-.196,-.057,.057,.085,.082,.007).rotation.x=.25
@@ -158,8 +184,7 @@ export function carbine(root,m,compact=false){
  }
  box(mag,m.sand,0,-.207,-.061,.06,.023,.086).rotation.x=.25
  box(mag,m.black,0,-.238,-.069,.065,.016,.091).rotation.x=.25
- cyl(mag,m.brass,0,-.04,-.04,.008,.05)
- cyl(mag,m.copper,0,-.04,-.074,.008,.022,'z',14,.001)
+
  if(compact){
  mag.scale.z=.72;mag.position.z=-.012
  // Open-window reflex optic. Axis is 0.133 above the center of the receiver.
@@ -178,6 +203,12 @@ export function carbine(root,m,compact=false){
  }
  box(sight,m.graphite,0,.098,0,.052,.012,.049,.004)
  box(sight,m.black,0,.092,.024,.041,.003,.003)
+ for(const s of [-1,1]){
+  cyl(sight,m.black,.032*s,.022,.05,.005,.003,'z',18)
+  cyl(sight,m.steel,.032*s,.022,.052,.0034,.002,'z',14)
+  cyl(sight,m.dark,.032*s,.022,.053,.002,.001,'z',6)
+ }
+ for(let i=-3;i<=3;i++)box(sight,i?m.frame:m.ice,.006*i,.098,.0248,.003,.004,.001,0)
  const pane=add(sight,new T.PlaneGeometry(.064,.055),m.glass,0,.063,0)
  pane.rotation.x=-.16
  cyl(sight,m.dark,-.049,.053,-.001,.018,.023,'x',28)
@@ -192,5 +223,8 @@ export function carbine(root,m,compact=false){
  for(let i=-1;i<=1;i++)cyl(sight,i?m.paint:m.red,.019*i,.008,.051,.0016,.002)
  }else tubeSight(g,m)
  batch(g);batch(mag);batch(bolt)
- return {mag,bolt,port,muzzle:group(root,0,.01,tip),lens:group(root,0,.133,.041)}
+ const round=group(mag)
+ cyl(round,m.brass,0,-.04,-.04,.008,.05)
+ cyl(round,m.copper,0,-.04,-.074,.008,.022,'z',14,.001)
+ return {mag,round,bolt,port,muzzle:group(root,0,.01,tip),lens:group(root,0,.133,.041)}
 }

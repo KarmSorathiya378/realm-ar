@@ -34,19 +34,27 @@ export function range(start, random = Math.random, weapon = "r7", friend = false
   if(t>=state.end||t<state.start||state.throwAt&&t<state.throwAt+pulse.lock)return false
   return startReload(state,gun,t)
  }
- function fire(t,offset={x:0,y:0},onPlayer,blast=false) {
-  if(friend&&typeof onPlayer!=='boolean')return null
-  const target=tick(t)
-  if(t<state.start||t>=state.end)return null
+ function spend(t,blast=false) {
+  tick(t)
+  if(t<state.start||t>=state.end)return false
   if(blast){
-   if(!state.blastAt||t<state.blastAt||t>state.blastAt+900)return null
+   if(!state.blastAt||t<state.blastAt||t>state.blastAt+900)return false
    state.blastAt=0
   }else{
-   if(!eligible(state,t,gun.interval)||state.reload||!state.ammo||state.throwAt&&t<state.throwAt+pulse.lock)return null
+   if(!eligible(state,t,gun.interval)||state.reload||!state.ammo||state.throwAt&&t<state.throwAt+pulse.lock)return false
    advance(state,t,gun.interval);state.ammo--
    if(!state.ammo)reload(t)
   }
   state.shots++
+  return true
+ }
+ function fire(t,offset={x:0,y:0},onPlayer,blast=false) {
+  if(friend&&typeof onPlayer!=='boolean'||!spend(t,blast))return null
+  return resolve(t,offset,onPlayer,state.index,blast)
+ }
+ function resolve(t,offset,onPlayer,index,blast=false) {
+  const target=tick(t)
+  if(t<state.start||t>=state.end||index!==state.index)return {points:0}
   if(friend){
    if(!onPlayer){state.streak=0;return {points:0}}
    state.hits++;state.streak++;state.best=Math.max(state.best,state.streak)
@@ -79,7 +87,7 @@ export function range(start, random = Math.random, weapon = "r7", friend = false
   state.throwAt=t;state.blastAt=t+pulse.fuse
   return true
  }
- return {state,friend,aim,tick,reload,fire,shift,falling,launch,
+ return {state,friend,aim,tick,reload,spend,resolve,fire,shift,falling,launch,
   pickup:t=>t>=state.start&&t<state.end&&collect(state,gun,t)}
 
 }

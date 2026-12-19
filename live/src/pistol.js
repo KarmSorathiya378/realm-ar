@@ -34,40 +34,64 @@ export function pistol(root,m){
  box(stack,m.black,0,-.176,0,.061,.016,.091,.005)
  box(stack,m.frame,0,-.184,0,.054,.003,.08)
  for(let i=0;i<7;i++)cyl(stack,m.black,0,-.052-.015*i,.031,.003,.002)
- cyl(stack,m.brass,0,-.009,.002,.009,.048)
- cyl(stack,m.copper,0,-.009,-.027,.009,.014,'z',12,.003)
+
  // Recessed barrel, moving slide and ejection window.
  cyl(frame,m.steel,0,.028,-.109,.017,.135,'z',28)
  cyl(frame,m.black,0,.028,-.177,.012,.002,'z',28)
- box(slide,m.graphite,0,.029,-.035,.062,.046,.273,.006)
- box(slide,m.dark,0,.049,-.034,.049,.009,.265,.003)
- box(slide,m.black,.009,.053,-.028,.037,.003,.065)
- box(slide,m.steel,.009,.055,-.026,.032,.002,.056)
- box(slide,m.black,.031,.037,-.028,.002,.023,.063)
- box(slide,m.bronze,.032,.04,-.027,.002,.014,.056)
+ // The chamber stays with the frame as the two shoulders slide past it.
+ // Leave an actual opening in the top and right wall of the slide.
+ box(slide,m.graphite,0,.018,-.035,.062,.024,.273,.004)
+ box(slide,m.graphite,-.023,.037,-.035,.016,.029,.273,.004)
+ for(const [z,length] of [[-.117,.109],[.054,.095]]){
+  box(slide,m.graphite,.005,.036,z,.052,.03,length,.004)
+  box(slide,m.dark,0,.05,z,.049,.007,length,.003)
+  for(let i=-4;i<=4;i++)box(slide,m.graphite,i*.004,.0536,z,.001,.0005,length-.009,0)
+ }
+ box(slide,m.black,.009,.029,-.028,.041,.004,.078)
+ box(frame,m.steel,.007,.039,-.028,.04,.025,.064,.004)
+ box(frame,m.frame,.009,.052,-.026,.03,.001,.053)
+ label(frame,'17    //    RX',.009,.0528,-.027,.026,.008).rotation.x=-PI/2
+ for(let i=0;i<3;i++)box(slide,m.black,0,.0537,-.087-.014*i,.023,.0006,.007,0)
  for(const s of [-1,1]){
   for(const [z,n] of [[.03,9],[-.157,5]])for(let j=0;j<n;j++){
    box(slide,m.dark,s*.031,.028,z+j*.007,.002,.034,.004,0).rotation.x=-.26
    box(slide,m.frame,s*.0315,.028,z+j*.007-.002,.001,.034,.001,0).rotation.x=-.26
   }
-  box(slide,m.frame,s*.028,.047,-.035,.003,.003,.256).rotation.z=-s*PI/4
+  for(const [z,len] of [[-.117,.097],[.054,.085]]){
+   box(slide,m.frame,s*.026,.05,z,.007,.003,len).rotation.z=-s*PI/4
+   box(slide,m.steel,s*.029,.047,z,.00065,.0007,len,0)
+  }
+  box(slide,m.frame,s*.03,.011,-.034,.002,.001,.255,0)
+  cyl(slide,m.black,s*.031,.031,.012,.005,.001,'x',16)
+  cyl(slide,m.frame,s*.0317,.031,.012,.003,.001,'x',12)
  }
  label(slide,'R E A L M   /   P17',-.0312,.029,-.055,.072,.012,true)
- box(slide,m.black,0,.026,.102,.047,.037,.006,.003)
- box(slide,m.dark,0,.028,.106,.036,.029,.003)
- for(let j=0;j<6;j++)box(slide,m.graphite,0,.016+j*.004,.108,.03,.001,.001,0)
- // Fixed metallic backstrap below the slide.
- box(frame,m.bronze,0,-.003,.105,.028,.03,.019,.003).rotation.x=-.24
- box(frame,m.copper,0,-.012,.116,.025,.004,.004)
+ // Three planes of relief remain readable at normal phone resolution.
+ box(slide,m.black,0,.027,.101,.049,.038,.006,.003)
+ box(slide,m.frame,0,.027,.104,.039,.031,.004,.002)
+ box(slide,m.dark,0,.028,.106,.034,.027,.003)
+ for(let j=0;j<5;j++)box(slide,m.graphite,0,.016+j*.003,.108,.03,.001,.001,0)
+ cyl(slide,m.black,0,.035,.108,.005,.002,'z',16)
+ cyl(slide,m.steel,0,.035,.109,.0038,.001,'z',16)
+ cyl(slide,m.ember,0,.035,.11,.0024,.001,'z',16)
+ box(frame,m.black,0,-.004,.104,.041,.026,.023,.007).rotation.x=-.32
+ box(frame,m.bronze,0,-.003,.113,.025,.022,.01,.004).rotation.x=-.32
+ for(let j=0;j<4;j++)box(frame,m.dark,0,-.01+.004*j,.12-.0013*j,.019,.0018,.001,0)
  box(slide,m.black,0,.055,.081,.058,.008,.025)
  for(const d of [-1,1]){
   box(slide,m.dark,.019*d,.062,.082,.018,.015,.022,.002)
-  cyl(slide,m.paint,.016*d,.063,.0935,.0025,.001)
+  cyl(slide,m.black,.017*d,.063,.093,.0046,.001)
+  cyl(slide,m.paint,.017*d,.063,.094,.003,.001)
+  box(slide,m.frame,.019*d,.068,.083,.016,.003,.016,.001).rotation.x=-.17
  }
  box(slide,m.black,0,.059,-.151,.011,.013,.021,.002)
- cyl(slide,m.ember,0,.063,-.14,.0026,.002)
+ cyl(slide,m.red,0,.063,-.14,.0031,.002)
  batch(frame);batch(slide);batch(mag)
- return {mag,bolt,port,muzzle:group(root,0,.028,-.178),lens:group(root,0,.064,.081)}
+ const round=group(mag,0,-.014,.052)
+ round.rotation.x=-.22
+ cyl(round,m.brass,0,-.009,.002,.009,.048)
+ cyl(round,m.copper,0,-.009,-.027,.009,.014,'z',12,.003)
+ return {mag,round,bolt,port,muzzle:group(root,0,.028,-.178),lens:group(root,0,.064,.081)}
 }
 
 // The thumb web wraps the backstrap. Follow the fixed shooting hand
@@ -87,7 +111,18 @@ export function pistolPalm(root,m){
   [-.038,-.035,.048,.012,.011],[-.039,-.036,.041,.004,.004]
  ],16,V(0,1,0))
  stroke(g,m.guard,.0016,[[-.03,-.044,.127],[-.011,-.052,.145],[.009,-.054,.146],[.032,-.063,.14],[.048,-.077,.127]])
- stroke(g,m.welt,.00074,[[-.022,-.062,.14],[.001,-.071,.148],[.029,-.081,.15],[.047,-.093,.138]])
+ // Raised suede panel sewn across the thumb web.
+ loft(g,m.guard,[
+  [-.027,-.057,.132,.003,.002],[-.018,-.064,.138,.008,.003],
+  [.005,-.073,.147,.011,.004],[.024,-.081,.149,.012,.004],[.04,-.095,.142,.008,.002],
+  [.046,-.104,.132,.003,.002]
+ ],12,V(0,1,0))
+ for(let i=0;i<9;i++){
+  const x=-.017+i*.006,y=-.064-i*.0025,z=.151-10*(x-.015)**2
+  box(g,m.welt,x,y,z,.0032,.0009,.001,0).rotation.z=-.4
+ }
+ for(let i=0;i<4;i++)stroke(g,m.rubber,.0012,[[-.025,-.044-i*.002,.136],[-.013,-.046-i*.002,.143],[.002,-.048-i*.002,.145]])
+
  batch(g)
  return g
 }
@@ -98,7 +133,7 @@ function ease(p,a,b){
  return v*v*(3-2*v)
 }
 
-export function drawPistol(root,weapon,left,right,{p,ads,sway,pitch,lift,kick,climb,lateral,roll,cycle,empty}){
+export function drawPistol(root,weapon,left,right,{p,ads,sway,pitch,lift,kick,climb,lateral,roll,cycle,empty,lock,settle,seat}){
  const {mag,bolt}=weapon
  const tilt=ease(p,0,.19)-ease(p,.8,1)
  const reach=ease(p,.035,.21)-ease(p,.75,.96)
@@ -106,11 +141,11 @@ export function drawPistol(root,weapon,left,right,{p,ads,sway,pitch,lift,kick,cl
  const release=empty?ease(p,.74,.812)-ease(p,.84,.92):0
  const hip=1-ads
  // Pivot around the firing hand. Keep the iron sights clear of the target.
- root.position.set(.071*hip+.011*sway*hip+.047*tilt+lateral*.48,
-  mix(-.114,-.068,ads)+lift+.006*pitch*hip+.049*tilt+.012*kick+climb*.47+.007*release,
-  mix(-.551,-.526,ads)+.037*kick-.04*tilt)
- root.rotation.set(.154*hip+.137*kick+.19*tilt+.45*climb,
-  .209*hip+.88*tilt-.66*lateral,-.04*hip-1.23*tilt+sway*.061*hip+roll-.054*kick,'YXZ')
+ root.position.set(.061*hip+.011*sway*hip+.047*tilt+lateral*.48,
+  mix(-.122,-.064,ads)+lift-.006*settle+.009*seat+.006*pitch*hip+.049*tilt+.012*kick+climb*.47+.007*release,
+  mix(-.527,-.526,ads)+.041*kick-.008*settle-.04*tilt)
+ root.rotation.set(.149*hip+.163*kick-.035*settle+.02*seat+.19*tilt+.45*climb,
+  .171*hip+.88*tilt-.66*lateral,-.04*hip-1.23*tilt+sway*.061*hip+roll-.072*kick+.017*settle,'YXZ')
  // Follow the magazine along the grip's raked axis. The replacement
  // approaches from the support side and seats before the thumb returns.
  const side=(p<.43?.029:-.044)*Math.sin(pull*PI)
@@ -124,6 +159,6 @@ export function drawPistol(root,weapon,left,right,{p,ads,sway,pitch,lift,kick,cl
  hand.rotation.set(1.39-.08*reach-.16*pull,.35-.22*reach-.14*pull,.23-.36*reach-.11*release)
  right.pivot.position.set(-.005,-.061,.09)
  right.pivot.rotation.set(1.35,-.21,.06)
- bolt.position.z=.048*Math.max(cycle,empty&&p>0?1-ease(p,.805,.856):0)
+ bolt.position.z=.051*Math.max(cycle,lock)
  right.squeeze(cycle)
 }

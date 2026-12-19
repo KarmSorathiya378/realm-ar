@@ -1,6 +1,6 @@
 # REALM AR · How to keep the right player in view
 
-Research from 17 December 2026, updated 18 December 2026
+Research from 17 December 2026, updated 19 December 2026
 
 ## Playing through brief occlusion
 
@@ -14,7 +14,7 @@ Face + body uses two recent, unambiguous face observations with a connected body
 | Sensing | The developer’s [privacy policy, sections 2.2–2.4](https://lightwarsar.com/privacy-policy/) describes local image processing, motion and compass input, active location use, optional depth and nearby signals, estimated person positions and distances, body landmarks and coarse clothing color counts for the chest and legs. | Body detection, association with a player and checking a hit are separate problems. A person detector alone solves only the first. |
 | Association | The same policy describes a short-lived local color summary, a similarity score sent to the server and optional research diagnostics. It gives no exact matching equations, model weights, device-specific fallbacks, or measured accuracy for bystanders and peeks. | Light Wars AR explicitly excludes facial geometry. REALM uses its own opt-in on-device face comparison to support same-color outfits and head-only peeks. No face data is sent to a server. |
 | Feel | [Version history](https://apps.apple.com/ae/app/light-wars-ar-laser-tag-party/id6508168951) describes revisions to recoil, optics, hand placement, tracers, sound, hit fairness and thermal behavior. | Sample independently of weapon rendering. Use the same projected aim point for feedback and scoring. Keep weapon cadence while vision catches up. |
-| Location | [GPS.gov](https://www.gps.gov/gps-accuracy) reports a typical smartphone error radius around 4.9 metres under open sky, worse near obstructions. [Browser location accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) is reported in metres. A phone position cannot tell whether a sleeve is visible around a corner. | Skip the location prompt. Use the image for line of sight. A shared spatial map would need calibration and uncertainty bounds before it could even help. |
+| Location | [GPS.gov](https://www.gps.gov/gps-accuracy) reports a typical smartphone error radius around 4.9 metres under open sky, worse near obstructions. [Browser location accuracy](https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy) is reported in metres. A phone position cannot tell whether a sleeve is visible around a corner. | Offer a separate opt-in proximity check. Only suppress distant matches when both readings clear the uncertainty test. Require the image for line of sight. |
 | Occlusion | [MediaPipe’s landscape segmenter](https://developers.google.com/edge/mediapipe/solutions/vision/image_segmenter) separates foreground people from background. It assigns no player IDs. [WebXR depth](https://developer.mozilla.org/en-US/docs/Web/API/XRCPUDepthInformation/getDepthInMeters) has limited availability. | Use the camera image and a local model. Treat the mask as an estimate, keep holes, and check the current image at shot time. |
 
 This is a study of public documentation. The developer has not disclosed the exact vision pipeline in the sources above. The following design is specific to REALM.
@@ -30,6 +30,9 @@ A similar shirt could act like the linked player, particularly when only the bys
 3. An inner face region can register without a torso. A second worker estimates visible body pixels on that same frame. Ambiguous matches and missing observations suppress damage. A wall is never filled in using the last known position. See [model details](MODEL.md) for thresholds and fallback behavior.
 4. The trigger stays responsive while searching. Live image checks at the face or tracked detail and the sight guard against changes during inference. The room server enforces membership, the current roster and round, health, shield, age, cadence and ammunition. Hits are client-reported.
 5. Clear the reference at round end, on rescan, on player replacement or on leaving. Never add the reference to room messages, browser storage or analytics.
+
+6. A recently matched face can guide one of the alternating detail searches for 1.1 seconds when both the full frame and foreground pass are empty. Recheck the new frame against the original reference. The previous rectangle can never authorize damage.
+7. Reserve each shot at launch, resample its projected point at arrival, then check the same seat again. See [the implementation plan](ARENA-PLAN.md) for timing and the optional outdoor check.
 
 ## Multiplayer validation
 

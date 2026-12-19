@@ -231,7 +231,7 @@ export function createTracker(matching=false,badges=false){
   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict,dx,dy))return null
   if(!compare(video,w,h,x-dx,y-dy,.034*h/w,.034,false,strict,dx,dy))return null
   const age=Math.ceil(performance.now()-a.captured)
-  return age>=0&&age<=limit?{age,target:a.target}:null
+  return age>=0&&age<=limit?{age,target:a.target,headHeight:!badges&&!a.follow?a.head?.h:undefined}:null
  }
  function restart(){
   if(stopped)return

@@ -4,6 +4,8 @@ Your surroundings are the play space. Play in landscape for solo practice or hos
 
 [Play REALM](https://realm-ar.vercel.app/) in landscape. The production game uses Redis for shared rooms.
 
+[Read the implementation plan and test procedure](live/ARENA-PLAN.md).
+
 ## Deploy on Vercel
 
 [Import REALM from GitHub](https://vercel.com/new/import?s=https%3A%2F%2Fgithub.com%2FKarmSorathiya378%2Frealm-ar)
@@ -38,7 +40,11 @@ Your surroundings are the play space. Play in landscape for solo practice or hos
 | R7 | 30 | 20 | 85 ms | 1.68 / 2.10 s |
 | V9 | 30 | 15 | 67 ms | 1.48 / 1.80 s |
 
+Use **Inspect** in Loadout to rotate a weapon by dragging or pressing the arrow keys. Double tap to reset. The preview and first-person view share the same 3D assemblies.
+
 A player starts with 350 HP. Damage numbers add up for consecutive confirmed hits on the same player. Practice displays points instead. The [weapon table](live/public/weapons.js) controls the local and multiplayer timings.
+
+Rounds leave the weapon immediately. Their travel time varies by weapon and the apparent size of the linked face. The P17 takes 56, 88 or 135 ms, the R7 takes 42, 67 or 108 ms and the V9 takes 50, 82 or 124 ms. A tracked body patch or badge uses the middle timing. Practice plates move during flight. In multiplayer, a hit needs the same visible opponent at launch and arrival. The server checks the reserved shot and applies protection at arrival. Device and network delays can add time before you see the damage.
 
 See the [research, timing comparison and test procedure](live/HANDLING.md).
 
@@ -49,6 +55,14 @@ You can fire while searching. Misses spend ammunition. Green corners mark the cu
 The camera can follow a torso, sleeve or hand for up to 2.2 seconds from the last clear match, or about one second for a small detail the body model misses. An isolated hand cannot start a new lock. After losing the player, bring the face back into view. If you see **Face only**, aim at the visible face. **Person in view** means the camera needs a clear view of the face before it can tell which player is there. Move closer and keep phones below chin level. In a live match, **Pause → Restart tracking** reloads the detector without leaving the room. The match clock continues. Lookalikes, photos, reflections, poor light, distance, occlusion and fast movement can cause errors.
 
 See [research, implementation plan and field checks](live/PLAYER-MATCHING.md) and [model details](live/MODEL.md).
+
+## Optional outdoor check
+
+Turn this on individually in the lobby or pause menu. Grant location access when the match begins. The check needs two fresh readings and can only veto a distant match. Leave it off indoors. Denying permission keeps camera play available. A location reading cannot identify a face, hand or bystander.
+
+Each opted-in phone watches location during active play, rounds it to an 8 m grid and sends at most one sample per second with its accuracy and age. Readings with uncertainty over 18 m are ignored. The server keeps only the latest sample per seat in a separate expiring key for at most eight seconds. It sends no coordinates to players. The check rejects a separation above 45 m plus both uncertainty estimates, grid error and a motion allowance. The server can infer approximate location from the grid cell. Play only with people you trust.
+
+Pause, hide the page or leave the match to stop the watch. Uncheck **Outdoor check** to keep it off when you resume. Death, connection loss and match end also stop the watch. The choice clears at the end of each round. Solo mode and camera check never request location.
 
 ## Camera and rendering
 

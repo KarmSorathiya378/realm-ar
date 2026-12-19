@@ -1,8 +1,8 @@
 export const seats=['Nova','Echo','Lynx','Axel','Blaze','Onyx']
 export const teamNames=['Ember','Frost']
 export const maxMinutes=30
-export const protocol='guided-v3'
-export const badgeProtocol='badges-v1'
+export const protocol='guided-v4'
+export const badgeProtocol='badges-v2'
 export const enemies=(r,a,b)=>!!(a&&b&&a.id!==b.id&&(!r.teams||a.team!==b.team))
 export const validTime=n=>Number.isInteger(n)&&n>=1&&n<=maxMinutes
 export const modeTitle=r=>(r.teams?'Teams':'Free for all')+' · '+(r.mode==='royale'?'One life':'Respawns')

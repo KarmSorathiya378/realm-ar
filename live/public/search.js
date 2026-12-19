@@ -30,6 +30,16 @@ export function detailWindow(parts,mw,mh,w,h,pass=0){
  return {left,top,size,x,y}
 }
 
+// After a brief obstruction, the old face box can guide a new detection
+// when segmentation is blank. It never contributes pixels or a player ID.
+export function reacquireWindow(last,time,w,h,pass){
+ if(!last||time<last.at||time-last.at>1100||pass%2)return null
+ const size=Math.round(Math.min(w,h,Math.max(144,last.height*h*4.2)))
+ const left=clamp(Math.round(last.x*w-size/2),0,w-size)
+ const top=clamp(Math.round(last.y*h-size/2),0,h-size)
+ return {left,top,size,x:last.x,y:last.y}
+}
+
 // Keep all other detections in the scene for identity and overlap tests.
 // A second look can refine a small face, but cannot erase a different person.
 export function mergeViews(full,detail){

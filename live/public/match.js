@@ -1,5 +1,5 @@
 import {components} from './visible.js'
-import {detailWindow,mergeViews,detectionScale} from './search.js'
+import {reacquireWindow,detailWindow,mergeViews,detectionScale} from './search.js'
 import {followPlayer} from './continuity.js'
 import {choose,identify,visiblePlayer} from './player.js'
 
@@ -110,7 +110,7 @@ export async function loadMatcher(){
   }
   return result
  }
- let detailPass=0,lastVersion,scalePass=0,misses=0
+ let detailPass=0,recent,lastVersion,scalePass=0,misses=0
  return async({rgba,w,h,reference,compact,tilt=0,stage,time,version},foreground)=>{
   let detail,body
   // Segment the very same frame in parallel. Neither an occupied worker
@@ -139,7 +139,7 @@ export async function loadMatcher(){
   }
   const input=tf.tidy(()=>tf.tensor3d(new Uint8Array(rgba.buffer),[h,w,4],'int32').slice([0,0,0],[h,w,3]))
   try{
-   if(lastVersion!==version){detailPass=0;lastVersion=version;scalePass=misses=0}
+   if(lastVersion!==version){detailPass=0;recent=null;lastVersion=version;scalePass=misses=0}
    const motionOnly=!reference&&stage==='tilt'
    // Two nearby proposals can be the same face at different scales.
    // Always reject that frame. On the next frame, try a different
@@ -167,7 +167,8 @@ export async function loadMatcher(){
    let mask=body&&await waitForMask(35)
    let parts=mask?components(mask,W,H,true):[]
    let result=identify(faces,reference)
-   const focus=detailWindow(parts,W,H,w,h,detailPass)
+   const focus=detailWindow(parts,W,H,w,h,detailPass)||
+    (!faces.length?reacquireWindow(recent,time,w,h,detailPass):null)
    // A nearer spectator or a linked player at the edge must not suppress
    // a second search for a smaller person near the sight.
    const offAxis=focus&&result.face&&Math.abs(result.face.x-.5)>Math.abs(focus.x-.5)+.09
@@ -188,7 +189,11 @@ export async function loadMatcher(){
     mask=await waitForMask(18)
     if(mask)parts=components(mask,W,H,true)
    }
-   if(result.face)misses=0
+   if(result.face){
+    const {x,y,h:height}=result.face
+    recent={x,y,height,at:time}
+    detailPass=misses=0
+   }
    else if(result.status==='multiple'||++misses>=2){
     // A uniform miss on an empty scene can stay at the cheapest scale.
     if(focus||faces.length||result.status==='multiple')scalePass++

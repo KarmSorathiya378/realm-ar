@@ -6,7 +6,7 @@ function arena(mode='duel',teams=false,n=6,minutes=7){
  let room=L.setup([]),time=0
  function play(i,op,extra={},ok=true,dt=110){
   const id='p'+i
-  const a={op,t:time+=dt,roster:room.roster,round:room.start,age:65,seq:(room.players.find(q=>q.key===id)?.seq||0)+1,...extra}
+  const a={op,band:0,t:time+=dt,roster:room.roster,round:room.start,age:65,seq:(room.players.find(q=>q.key===id)?.seq||0)+1,...extra}
   const before=JSON.stringify(room)
   const result=L.validateAction(room,id,a)
   assert.equal(result.ok,ok,op+' '+id+' '+result.error)
@@ -14,6 +14,7 @@ function arena(mode='duel',teams=false,n=6,minutes=7){
    const next=L.applyAction(room,id,a)
    assert.equal(JSON.stringify(room),before)
    room=next
+   if(op==='fire'&&a.target)play(i,'impact',{shot:a.seq,target:a.target},true,42)
   }
  }
  for(const m of [-1,0,null,'4',2.5,31])play(0,'create',{minutes:m},false)
@@ -77,7 +78,7 @@ for(const mode of ['duel','royale']){
  play(1,'shield')
  play(0,'fire',{target:'Echo'})
  assert.equal(a.r.players[1].hp,350)
- play(0,'fire',{target:'Echo'},false,15)
+ play(0,'fire',{target:'Echo'},false,1)
  play(1,'tick',{},true,2400)
  a.eliminate(0,1)
  assert.equal(a.r.players[1].hp,0)

@@ -67,16 +67,19 @@ export function effects(){
   g.restore()
  }
  function move(x,y){panX+=x;panY+=y}
- function fire(kind,aim,ray,weapon){
-  const metal=kind==='plate'||kind==='shield'
-  const debris=Array.from({length:metal?17:kind==='player'?7:0},()=>{
+ function confirm(id,kind,t){
+  const e=events.find(a=>a.id===id)
+  if(!e||e.impact)return
+  e.kind=kind;e.impact=t
+  e.debris=Array.from({length:kind==='player'?7:17},()=>{
    const a=rnd(0,TAU),v=rnd(.44,1.5)
    return {dx:Math.cos(a)*v,dy:Math.sin(a)*v-.12,life:rnd(110,315)}
   })
-  if(events.at(-1)?.born===null)events.pop()
-  events.push({kind,aim,angle:rnd(0,TAU),born:null,panX,panY,debris,
+ }
+ function fire(id,aim,ray,weapon,delay,at){
+  events.push({id,aim,angle:rnd(0,TAU),born:null,at,delay,panX,panY,debris:[],
    flame:flames[Math.floor(Math.random()*flames.length)],rx:ray.x,ry:ray.y,
-   size:rnd(.067,.096)*(weapon==='p17' ? .64 : weapon==='v9' ? .76 : 1)})
+   size:rnd(.065,.086)*(weapon==='p17' ? .72 : weapon==='v9' ? .79 : 1)})
  }
  function draw(g,t,w,h,muzzle){
   const cx=w/2,cy=h/2
@@ -86,22 +89,24 @@ export function effects(){
     e.born=t;e.x=muzzle.x;e.y=muzzle.y;e.tx=cx+e.rx*h;e.ty=cy+e.ry*h
    }
    const d=t-e.born
-   if(d>410){events.splice(i,1);continue}
+   const travel=Math.max(0,t-e.at)
+   if(t-(e.impact||e.at)>550){events.splice(i,1);continue}
    const dx=(e.panX-panX)*h,dy=(e.panY-panY)*h
    const x=e.x+dx,y=e.y+dy,tx=e.tx+dx,ty=e.ty+dy
    const scale=h/440
-   if(d<46)flare(g,x,y,h*e.size,e,d)
+   if(d<46&&travel<e.delay+32)flare(g,x,y,h*e.size,e,d)
    g.save()
-   if(d<49){
+   if(travel<e.delay){
     // A fast travelling, tapering streak. Keep the sight window clear.
-    const u=1-(1-Math.min(1,(d+12)/49))**2,v=Math.max(0,u-.63*(1-d/49))
+    const phase=Math.min(1,(travel+9)/e.delay)
+    const u=1-(1-phase)**2,v=Math.max(0,u-.49*(1-phase)**1.25)
     const x1=x+(tx-x)*v,y1=y+(ty-y)*v,x2=x+(tx-x)*u,y2=y+(ty-y)*u
-    g.globalCompositeOperation='lighter';g.globalAlpha=(1-d/49)*(1-.65*e.aim)
+    g.globalCompositeOperation='lighter';g.globalAlpha=(1-phase*.7)*(1-.72*e.aim)
     streak(g,x1,y1,x2,y2,4*scale,'#ff992689','#ee550000')
     streak(g,x1,y1,x2,y2,1.55*scale,'#fff8ce','#ffac4300')
     glow(g,x2,y2,5*scale,'#fffbad','#ffaa5830')
    }
-   const age=d-25
+   const age=t-e.impact
    if(e.debris.length&&age>=0&&age<320){
     const icy=e.kind==='shield',soft=e.kind==='player'
     g.globalCompositeOperation='screen'
@@ -120,7 +125,7 @@ export function effects(){
    }
    if(d>18&&d<345){
     g.globalCompositeOperation='source-over'
-    g.globalAlpha=.105*(1-d/345)**1.6*(1-.67*e.aim)
+    g.globalAlpha=.16*(1-d/345)**1.6*(1-.67*e.aim)
     for(let k=0;k<3;k++){
      const rx=x+(Math.sin(e.angle+k+d*.009)*.012+d*.00004)*h
      const ry=y-h*(.008*k+d*.00028)
@@ -131,5 +136,5 @@ export function effects(){
    g.restore()
   }
  }
- return {fire,move,draw,clear,opponentShot,opponent}
+ return {fire,confirm,move,draw,clear,opponentShot,opponent}
 }

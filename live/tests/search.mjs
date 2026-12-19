@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {components,onPart} from '../public/visible.js'
-import {detailWindow,mergeViews,detectionScale} from '../public/search.js'
+import {reacquireWindow,detailWindow,mergeViews,detectionScale} from '../public/search.js'
 import {identify,faceShift} from '../public/player.js'
 
 for(const compact of [true,false]){
@@ -27,6 +27,12 @@ rect(228,25,23,74)
 const edge=scan()
 assert.equal(edge.left+edge.size,1152)
 assert.ok(edge.top>=0&&edge.top+edge.size<=532)
+const last={at:780,x:.98,y:.03,height:.071}
+const cue=reacquireWindow(last,1400,1152,532,0)
+assert.equal(cue.top,0);assert.equal(cue.left+cue.size,1152)
+assert.equal(reacquireWindow(last,1400,1152,532,1),null)
+assert.equal(reacquireWindow(last,1900,1152,532,0),null)
+assert.equal(reacquireWindow(null,1400,1152,532,0),null)
 const face=(x,d=0,pixels=46)=>({x,y:.4,w:.055,h:.13,pixels,vector:new Float32Array([d,...Array(127).fill(0)])})
 const bystander=face(.14,.78),player=face(.5),book={Echo:player.vector}
 const both=mergeViews([bystander],[player])

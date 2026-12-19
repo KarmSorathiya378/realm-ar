@@ -43,7 +43,7 @@ assert.equal(check(print(supply,'station',365,106),{station:true}).status,'multi
 
 let room=setup([]),t=0
 function act(key,op,extra={},valid=true){
- const action={op,t:t+=140,seq:t,roster:room.roster,round:room.start,...extra}
+ const action={op,band:1,t:t+=140,seq:t,roster:room.roster,round:room.start,...extra}
  assert.equal(validateAction(room,key,action).ok,valid,op)
  if(valid)room=applyAction(room,key,action)
 }
@@ -60,6 +60,8 @@ t=room.start
 act('first','fire',{target:'Echo',age:badgeMaxAge+1},false)
 act('first','fire',{target:'Nova',age:90},false)
 act('first','fire',{target:'Echo',age:90})
+assert.equal(room.players[1].hp,350)
+act('first','impact',{shot:t,target:'Echo',age:75})
 assert.equal(room.players[1].hp,330)
 console.log('Six badge IDs, occlusion, wrong and duplicate badges, hit bounds and badge room validation OK')
 

@@ -3,6 +3,8 @@ import {supplyStation} from './supply.js'
 import {onBadge} from './badge.js'
 import {damageCounter,drawAmount,combatMotion,drawPulse} from './combat.js'
 import {pulse,canCollect,fullHealth,profile,weapons,trigger,recoil,reloadTime} from './weapons.js'
+import {locationWatch} from './proximity.js'
+import {flights,visualBand,flightTime} from './flight.js'
 import {observeScene} from './scene.js'
 import {onTorso} from './pose.mjs'
 import {effects} from './effects.js'
@@ -25,7 +27,26 @@ const layer=$('rangeLayer'),plates=layer.getContext('2d')
 let pairing=null
 let room,preview=false,me,clock=0,epoch=0,seq=0,playing=false,paused=false,held=false,render,stream,tracker
 let hit,noticeUntil,reloadAt,sway=0,targets=[],lastHP,lastCountdown
-const spray=recoil()
+const spray=recoil(),inFlight=flights(arrive)
+let outdoor=false,lastLocationStatus=''
+const proximity=locationWatch(sample=>{
+ if(socket?.readyState===1)send(sample?'fix':'forget',undefined,sample?.age,sample||{})
+},status=>{
+ if(status!==lastLocationStatus&&playing&&!paused)message(status,1600)
+ lastLocationStatus=status
+})
+function outdoorSetting(){
+ return '<label class="outdoor"><input type="checkbox" id="outdoor" '+(outdoor?'checked':'')+'><span><b>Outdoor check</b> · Optional. While playing, send your approximate location to the server to reject distant matches. Expires in 8s. Hidden from players.</span></label>'
+}
+function bindOutdoor(){
+ $('outdoor').onchange=e=>{
+  outdoor=e.target.checked;proximity.reset();lastLocationStatus=''
+ }
+}
+function updateOutdoor(){
+ if(outdoor&&online&&!document.hidden&&!drill&&ready()&&hasCamera()&&w>=h)proximity.start()
+ else proximity.stop()
+}
 const triggerClock=trigger(shoot)
 let reloadDuration=0,emptyReload=false,automatic=true,fireInput=null,scopeInput=null
 let gun=weapons.p17,unconfirmed=[],aimSince=0,lastHaptic=-Infinity
@@ -64,6 +85,62 @@ $('next').onclick=()=>cycle(1)
 let swipe
 $('showcase').onpointerdown=e=>{swipe=e.clientX;e.target.setPointerCapture(e.pointerId)}
 $('showcase').onpointerup=e=>{if(Math.abs(e.clientX-swipe)>35)cycle(e.clientX<swipe?1:-1)}
+function renderer(){
+ if(render===undefined){
+  try{render=rig($('gl'))}catch{render=null;console.warn('3D view unavailable')}
+ }
+ return render
+}
+$('inspect').onclick=()=>{
+ popup(gun.name+'  /  '+gun.type,'<canvas id="turntable" tabindex="0" aria-label="Rotate with touch or arrow keys"></canvas><small class="inspectHint">Drag to rotate · Double tap to reset</small>',()=>panel.close())
+ const view=$('turntable')
+ if(!renderer()){
+  view.outerHTML='<img class="fallback" src="/'+gun.id+'.webp" alt="'+gun.name+'">'
+  panel.querySelector('.inspectHint').textContent='3D preview requires WebGL 2'
+  return
+ }
+ let yaw=-.32,tilt=.15,drag=null,frame=0,tap=0
+ function draw(){
+  frame=0
+  if(!view.isConnected||!panel.open||playing)return
+  const k=Math.min(2,Math.max(1.35,devicePixelRatio),1250/view.clientWidth)
+  const width=Math.max(1,Math.round(view.clientWidth*k)),height=Math.max(1,Math.round(view.clientHeight*k))
+  if(view.width!==width||view.height!==height){view.width=width;view.height=height}
+  render.inspect(gun.id,view,yaw,tilt)
+ }
+ function queue(){if(!frame)frame=requestAnimationFrame(draw)}
+ view.onpointerdown=e=>{
+  if(drag)return
+  drag={x:e.clientX,y:e.clientY,yaw,tilt,id:e.pointerId}
+  view.setPointerCapture(e.pointerId)
+ }
+ view.onpointermove=e=>{
+  if(drag?.id!==e.pointerId)return
+  yaw=drag.yaw+(e.clientX-drag.x)*.012
+  tilt=drag.tilt+(e.clientY-drag.y)*.012
+  queue()
+ }
+ view.onpointerup=e=>{
+  if(drag?.id!==e.pointerId)return
+  if(Math.hypot(drag.x-e.clientX,drag.y-e.clientY)<6){
+   if(tap&&performance.now()-tap<380){yaw=-.32;tilt=.15;queue()}
+   tap=performance.now()
+  }
+  drag=null
+ }
+ view.onlostpointercapture=()=>{drag=null}
+ view.onkeydown=e=>{
+  if(!e.key.startsWith('Arrow'))return
+  e.preventDefault()
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=e.key==='ArrowLeft'?-.14:.14
+  else tilt+=e.key==='ArrowUp'?-.14:.14
+  queue()
+ }
+ const observer=new ResizeObserver(queue)
+ observer.observe(view)
+ panel.addEventListener('close',()=>observer.disconnect(),{once:true})
+ queue()
+}
 function loadout(){
  return '<div class="loadout arsenal" role=group aria-label="Choose weapon">'+arsenal.map(g=>
   '<button type=button id="'+g.id+'" aria-pressed="'+(gun===g)+'"><img alt="" src="/'+g.id+'.webp"><b>'+g.name+' '+g.type+'</b><small>'+Math.round(60000/g.interval)+' RPM</small></button>'
@@ -108,6 +185,7 @@ $('aim').onlostpointercapture=e=>{
 }
 $('aim').onclick=e=>{if(e.detail===0)toggleAim()}
 function clearEffects(){
+ inFlight.clear()
  station?.reset()
  release();triggerClock.reset();spray.clear();damage.clear();scopeInput=null
  scene.reset();fxShots.clear();render?.clear();aim(false)
@@ -125,6 +203,7 @@ function startSampling(){
  },85)
 }
 function stopCamera(){
+ proximity.reset();outdoor=false;lastLocationStatus=''
  station?.stop();station=null
  clearInterval(posePulse)
  clearEffects();sound.stop()
@@ -157,9 +236,9 @@ function leave(){
  room=null;preview=false;clock=0;seq=0
  if(location.search)history.replaceState({},'',location.pathname)
 }
-const consent='Use a private space with everyone’s consent. Face and body tracking runs on your phone. Images and tracking data stay local and clear after play.'
+const consent='Use a private space with everyone’s consent. Face and body tracking runs on your phone. Camera images and face measurements stay on this phone and clear after play.'
 const badgeConsent='Wear your assigned badge with the complete square visible. Camera frames stay on your phone. Play in a clear, private space.'
-$('help').onclick=()=>popup('How to play','<p>Play in landscape. Create a room and share the code. Pick a time limit, teams or free for all, and one life or respawns. In Teams, tap a team name to switch sides.</p><p>'+consent+' Keep phones below your chin. When your name comes up, face the other cameras and follow your tilt cue. Everyone else keeps you centered.</p><p>Keep the linked player in view. Amber TRACK means the camera can still see part of their body after losing their face. Aim at the visible part and hold Fire. If you lose the lock, bring their face back into view. Blue teammates are protected. Tap Aim on the left for sights. Tap the blue magazine or center it to restock. The pulse above Aim lands after two seconds. Keep your opponent in view. Tap Auto at the top right to switch to single shots. The circular arrow reloads. Pause opens the standings.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
+$('help').onclick=()=>popup('How to play','<p>Play in landscape. Create a room and share the code. Pick a time limit, teams or free for all, and one life or respawns. In Teams, tap a team name to switch sides.</p><p>'+consent+' Keep phones below your chin. When your name comes up, face the other cameras and follow your tilt cue. Everyone else keeps you centered.</p><p>Keep your aim on the visible player until the shot lands. The optional outdoor check uses both players’ locations to reject distant matches. It cannot identify a person. Amber TRACK means the camera can still see part of their body after losing their face. Aim at the visible part and hold Fire. If you lose the lock, bring their face back into view. Blue teammates are protected. Tap Aim on the left for sights. Tap the blue magazine or center it to restock. The pulse above Aim lands after two seconds. Keep your opponent in view. Tap Auto at the top right to switch to single shots. The circular arrow reloads. Pause opens the standings.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
 let socket=null,session='',retryTimer=0,attempts=0,activeCode=''
 function drop(){
  clearTimeout(retryTimer)
@@ -201,6 +280,7 @@ function connect(body){
   ws.onmessage=e=>{
    if(socket!==ws)return
    const r=JSON.parse(e.data)
+   if(r.outside){message('Outside play area · check location');return}
    if(r.error){
     if(!accepted){
      clearTimeout(timer);socket=null;ws.close()
@@ -224,7 +304,7 @@ function connect(body){
  })
 }
 function reconnect(){
- online=false;release();unconfirmed=[];message('RECONNECTING')
+ online=false;release();proximity.stop();inFlight.clear();unconfirmed=[];message('RECONNECTING')
  const token=epoch
  if(++attempts>9){leave();popup('Disconnected','<p>Session expired. Join a new room.</p>');return}
  retryTimer=setTimeout(async()=>{
@@ -268,13 +348,18 @@ function receive(r){
     sound.play('rifle1',.3,{rate:.56,cutoff:1200,delay:Math.max(0,(q.throwAt+pulse.fuse-r.t)/1000)})
    }
   }
+  if(!paused&&me.blocked&&me.blocked!==before?.blocked){
+   fxShots.confirm(me.blocked,'shield',performance.now())
+   sound.play('plate',.32,{rate:1.27})
+  }
   const impact=me.impact
   if(!paused&&impact&&impact.seq!==before?.impact?.seq&&damage.record(impact,r.t)){
    hit=r.t
+   fxShots.confirm(impact.shot,'player',performance.now())
    sound.play('armor',.46)
   }
   if(lastHP>me.hp)hurt()
-  if(!me.hp&&lastHP){station?.reset();motion.clear();damage.clear();tracker?.clear();targets=[];release();unconfirmed=[];aim(false);reloadAt=0}
+  if(!me.hp&&lastHP){proximity.stop();inFlight.clear();station?.reset();motion.clear();damage.clear();tracker?.clear();targets=[];release();unconfirmed=[];aim(false);reloadAt=0}
   if(paused&&panel.querySelector('.board'))panel.querySelector('.board').outerHTML=board(room)
   if(me.reload&&!reloadAt&&me.reload>r.t&&me.hp)animateReload(!me.ammo,me.reload)
   if(!me.reload&&reloadAt&&me.ammo===gun.capacity&&!unconfirmed.length)reloadAt=0
@@ -318,7 +403,8 @@ let lobbyKey='',editing=false
 function lobby(){
  editing=false;lobbyKey=''
  const badgeSheet=room.tracking==='badges'?'<a class=badgeSheet href="/badges.html" target="_blank" rel="noopener">Print badges</a>':''
- popup(room.code,'<div id=roomSummary></div><div class=roster id=members></div><p id=rule></p><div class=actions><button id=share>Copy invite</button><button id=configure>Rules</button>'+badgeSheet+'<button id=ready class=hot>Agree &amp; enable camera</button><button id=link class=hot hidden>Link players</button></div><small id=wait></small>')
+ popup(room.code,'<div id=roomSummary></div><div class=roster id=members></div><p id=rule></p>'+outdoorSetting()+'<div class=actions><button id=share>Copy invite</button><button id=configure>Rules</button>'+badgeSheet+'<button id=ready class=hot>Agree &amp; enable camera</button><button id=link class=hot hidden>Link players</button></div><small id=wait></small>')
+ bindOutdoor()
  $('share').onclick=async()=>{
   const url=location.origin+'/?join='+room.code
   try{await navigator.clipboard.writeText(url);$('share').textContent='Copied ✓'}
@@ -478,7 +564,7 @@ function finishRange(){
  $('restart').onclick=startRange;$('quit').onclick=leave
  tone(370,810,.32)
 }
-$('resetAim').onclick=()=>{if(drill){me.aimX=me.aimY=0;scene.reset();fxShots.clear()}}
+$('resetAim').onclick=()=>{if(drill){me.aimX=me.aimY=0;inFlight.clear();scene.reset();fxShots.clear()}}
 fx.onpointerdown=e=>{
  if(!playing||!drill||drill.friend||paused||drag)return
  fx.setPointerCapture(e.pointerId)
@@ -488,7 +574,7 @@ fx.onpointermove=e=>{
  if(!drill||!drag||e.pointerId!==drag.id)return
  const dx=(drag.x-e.clientX)/h,dy=(drag.y-e.clientY)/h
  const gain=1-ads*.42
- drill.aim(dx*gain,dy*gain);motion.move(dx*gain,dy*gain);nudge(dx,dy)
+ drill.aim(dx*gain,dy*gain);motion.move(dx*gain,dy*gain);fxShots.move(dx*gain,dy*gain);inFlight.move(dx*gain,dy*gain);nudge(dx,dy)
  drag.x=e.clientX;drag.y=e.clientY
 }
 fx.onlostpointercapture=()=>drag=null
@@ -687,9 +773,7 @@ function begin(){
   me={name:'You',hp:fullHealth,ammo:gun.capacity,score:0}
   room={players:[me],start:now(),end:Infinity,mode:'check'}
  }
- if(!preview&&render===undefined){
-  try{render=rig($('gl'))}catch(e){render=null;console.warn('3D view unavailable',e)}
- }
+ if(!preview)renderer()
  clearEffects()
  if(!preview&&!drill&&room.station)station=supplyStation()
  gun=profile(me.weapon||gun.id)
@@ -733,8 +817,9 @@ function results(){
 function matchMenu(){
  if(!playing||drill||preview)return
  const resume=()=>{panel.close();paused=false}
- held=false;paused=true;tracker?.clear();targets=[];clearEffects();sound.stop()
- popup('Standings',board(room)+'<div class=actions><button id=resume class=hot>Resume</button><button id=restartTracking>Restart tracking</button><button id=quit>Leave match</button></div>',resume)
+ proximity.stop();held=false;paused=true;tracker?.clear();targets=[];clearEffects();sound.stop()
+ popup('Standings',board(room)+outdoorSetting()+'<div class=actions><button id=resume class=hot>Resume</button><button id=restartTracking>Restart tracking</button><button id=quit>Leave match</button></div>',resume)
+ bindOutdoor()
  $('restartTracking').onclick=()=>{resume();restartTracking()}
  $('resume').onclick=resume;$('quit').onclick=leave
 }
@@ -769,7 +854,7 @@ if(invite)form('join',invite)
 else if(location.search==='?check=1')$('practice').click()
 let w,h,cx,cy,scale
 function resize(){
- drag=null;scene.reset();fxShots.clear()
+ drag=null;scene.reset();fxShots.clear();inFlight.clear()
  tracker?.clear();release();targets=[]
  w=innerWidth;h=innerHeight;cx=w/2;cy=h/2;scale=Math.min(w,h)
  const ratio=Math.min(devicePixelRatio,1.6)
@@ -854,7 +939,7 @@ function specials(t,active){
   if(drill){
    const result=drill.fire(t,{x,y},!!tag,true)
    if(result?.points){
-    damage.record({damage:result.points,seq:me.shots,target:me.index,t},t)
+    damage.record({damage:result.points,seq:++practiceHits,target:me.index,t},t)
     hit=t
    }
   }else{
@@ -878,6 +963,29 @@ function hurt(){
  clearHurt=setTimeout(()=>{overlay.style.transition='opacity .58s';overlay.style.opacity='0'},90)
  sound.play('armor',.69);navigator.vibrate?.(30)
 }
+function arrive({x,y,data}){
+ if(!ready()||!online||document.hidden||w<h||!hasCamera())return
+ const {id,target,index}=data
+ const tx=.5+x*h/w,ty=.5+y
+ const tag=target&&tx>0&&tx<1&&ty>0&&ty<1?tracker?.tag(cam,w,h,tx,ty):null
+ const verified=!!tag&&tag.target===target
+ if(drill){
+  const t=now(),result=drill.resolve(t,{x,y},verified,index)
+  if(result.points){
+   hit=t
+   const kind=drill.friend?'player':'plate'
+   fxShots.confirm(id,kind,performance.now())
+   damage.record({damage:result.points,seq:++practiceHits,target:me.index,t},t)
+   sound.play(drill.friend?'armor':'plate',drill.friend ? .43 : .32)
+  }
+  return
+ }
+ if(!verified)return
+ const rival=room.players.find(q=>q.id===target)
+ if(!rival?.hp||!enemies(room,me,rival))return
+ send('impact',target,tag.age,{shot:id})
+}
+let practiceHits=0
 function shoot(stamp){
  const t=now()
  if(!held||!online||document.hidden||innerHeight>innerWidth||!ready()||!hasCamera()){
@@ -888,40 +996,28 @@ function shoot(stamp){
  if(me.reload||reloadAt||!ammoLeft()||throwing(t))return false
  const sight=ads*ads*(3-2*ads)
  const ray=spray.sample(stamp,sight)
- let kind='miss'
- // The trigger runs at weapon cadence even between observations. Only a
- // fresh, unambiguous observation can turn this shot into a tag.
- let onPlayer=false
- if(!drill||drill.friend){
-  const tag=tracker?.tag(cam,w,h,.5+ray.x*h/w,.5+ray.y)
-  const rival=drill?null:room.players.find(q=>q.id===tag?.target)
-  const age=tag?.age
-  onPlayer=Number.isInteger(age)&&!!(drill||enemies(room,me,rival)&&rival.hp&&me.paired&&rival.paired)
-  if(!drill){
-   const id=send('fire',onPlayer?rival.id:undefined,onPlayer?age:undefined)
-   if(!id)return false
-   unconfirmed.push(id)
-   if(onPlayer)kind=rival.shield>t?'shield':'player'
-  }
- }
+ // Sample the exact pre-recoil ray, then spend ammunition at launch.
+ const tag=(!drill||drill.friend)?tracker?.tag(cam,w,h,.5+ray.x*h/w,.5+ray.y):null
+ const rival=drill?null:room.players.find(q=>q.id===tag?.target)
+ const target=tag&&(drill||enemies(room,me,rival)&&rival.hp&&me.paired&&rival.paired)?tag.target:undefined
+ const band=visualBand(target?tag.headHeight:undefined)
+ const delay=flightTime(gun,band)
+ let id
  if(drill){
-  const result=drill.fire(t,ray,onPlayer)
-  if(!result)return false
-  if(result.points){
-   kind=drill.friend?'player':'plate'
-   damage.record({damage:result.points,seq:me.shots,target:me.index,t},t)
-  }
+  if(!drill.spend(t))return false
+  id=me.shots
+ }else{
+  id=send('fire',target,target?tag.age:undefined,{band})
+  if(!id)return false
+  unconfirmed.push(id)
  }
+ if(target||drill)inFlight.launch(ray,delay,{id,target,index:me.index})
  spray.tap(stamp,gun)
  pendingShot=true
- fxShots.fire(kind,sight,ray,gun.id)
+ fxShots.fire(id,sight,ray,gun.id,delay,stamp)
  sound.shot(false,0,gun.id)
  if(stamp-lastHaptic>=112){
   lastHaptic=stamp;navigator.vibrate?.(gun.id==='v9'?5:8)
- }
- if(kind!=='miss'&&(drill||kind==='shield')){
-  if(kind!=='shield')hit=t
-  sound.play(kind==='player'?'armor':'plate',kind==='player' ? .43 : .32,{delay:.029,rate:kind==='shield'?1.27:.98+Math.random()*.04})
  }
  if(drill&&me.reload)animateReload(true)
  return true
@@ -944,10 +1040,11 @@ $('shield').onpointerdown=shield;$('reload').onpointerdown=reload
   if(e.pointerId===fireInput)release()
  }
 }
-window.addEventListener('blur',()=>{release();tracker?.clear();targets=[]})
+window.addEventListener('pagehide',()=>{inFlight.clear();proximity.stop()})
+window.addEventListener('blur',()=>{inFlight.clear();release();tracker?.clear();targets=[]})
 document.addEventListener('visibilitychange',()=>{
  release();tracker?.clear();targets=[]
- if(document.hidden){sound.stop();scene.reset();if(drill)pauseRange()}
+ if(document.hidden){inFlight.clear();proximity.stop();sound.stop();scene.reset();if(drill)pauseRange()}
  if(!document.hidden&&stream)cam.play().catch(()=>{})
 })
 let restoring=false
@@ -955,7 +1052,7 @@ async function restartTracking(){
  if(restoring||!tracker||!playing)return
  const active=tracker
  restoring=true
- release();targets=[];active.restart()
+ inFlight.clear();release();targets=[];active.restart()
  try{
   const track=stream?.getVideoTracks()[0]
   if(!track||track.readyState!=='live'||track.muted){
@@ -1110,8 +1207,9 @@ function draw(t){
  if(step){
   const {dx,dy}=step
   if(drill&&!drill.friend&&!drag)drill.aim(dx,dy)
-  fxShots.move(dx,dy);motion.move(dx,dy);nudge(dx,dy)
+  fxShots.move(dx,dy);inFlight.move(dx,dy);motion.move(dx,dy);nudge(dx,dy)
  }
+ inFlight.flush()
  const destination=aiming&&!reloadAt?1:0
  ads+=Math.sign(destination-ads)*Math.min(Math.abs(destination-ads),dt/(aiming?gun.raise:115))
  const sight=ads*ads*(3-2*ads)
@@ -1123,7 +1221,7 @@ function draw(t){
  else if(!active)$('info').hidden=true
  if(pendingShot){shotVisual=stamp-6;pendingShot=false}
  const toss=specials(t,active)
- const pose=active&&render?render(w,h,stamp,shotVisual,progress,sway,sight,scene.light,pitch,plate,ray,emptyReload,toss):null
+ const pose=active&&render?render(w,h,stamp,shotVisual,progress,sway,sight,scene.light,pitch,plate,ray,emptyReload,toss,!ammoLeft()):null
  if(active){
   const origin=pose?.muzzle||{x:cx+scale*.06,y:cy+scale*.13}
   // Behind the optic the barrel is occluded. Keep the flash beneath the lens housing.
@@ -1160,6 +1258,7 @@ function frame(){
  if(pairing){pairFrame();return}
  if(!playing)return
  const t=now()
+ if(outdoor)updateOutdoor()
  if(paused)return
  if(drill&&t>=room.end){finishRange();return}
  if(drill&&(h>w||!hasCamera())){pauseRange();return}

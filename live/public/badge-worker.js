@@ -37,7 +37,7 @@ export function detectBadge({rgba,w,h,reference,badgeTarget,station}){
  const match=candidates.sort((a,b)=>a.near-b.near)[0]
  if(!match)return {status:'search'}
  if(badgeTarget&&Math.hypot(match.head.x-.5,(match.head.y-.5)*h/w)>.15)return {status:'center'}
- return match
+ return {...match,others:candidates.slice(1)}
 }
 
 if(typeof self!=='undefined'){

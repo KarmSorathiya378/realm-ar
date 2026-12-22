@@ -13,7 +13,7 @@ export function damageCounter(){
   if(!current)return null
   const age=Math.max(0,t-current.shown)
   if(age>730)return null
-  return {amount:current.total,age}
+  return {amount:current.total,age,target:current.target}
  }
  return {clear,record,read}
 }
@@ -31,6 +31,12 @@ export function drawAmount(ctx,w,h,result){
  ctx.shadowColor='#000a';ctx.shadowBlur=4
  ctx.strokeText(amount,x,y)
  ctx.fillStyle='white';ctx.shadowBlur=0;ctx.fillText(amount,x,y)
+ if(result.name){
+  ctx.font='bold '+Math.max(12,h*.03)+'px Barlow, sans-serif'
+  ctx.fillStyle='#ffdb99'
+  ctx.strokeText(result.name,x,y+15,84)
+  ctx.fillText(result.name,x,y+15,84)
+ }
  ctx.restore()
 }
 

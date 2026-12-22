@@ -214,10 +214,15 @@ export async function loadMatcher(){
     // Foreground is a search hint only. No seat, body mask or hit area.
     return !faces.length&&focus?{status:'unverified'}:result
    }
-   const player=visiblePlayer(result.face,faces,mask,W,H,parts)
-   player.target=result.id
-   if(!mask||!parts.length)player.faceOnly=true
-   return player
+   // Only geometry leaves the worker. Keep every unambiguous match so
+   // recoil and camera motion can put the shot away from screen center.
+   const players=result.options.map(({id,face})=>{
+    const player=visiblePlayer(face,faces,mask,W,H,parts)
+    player.target=id
+    if(!mask||!parts.length)player.faceOnly=true
+    return player
+   }).filter(p=>p.matched)
+   return players.length?{...players[0],others:players.slice(1)}:{status:'search'}
   }finally{input.dispose();detail?.dispose()}
  }
 }

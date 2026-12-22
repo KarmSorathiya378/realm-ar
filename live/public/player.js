@@ -85,7 +85,7 @@ export function identify(faces,book){
  if(!options.length)return {status:!faces.length?'search':ambiguous?'multiple':'different'}
  const cost=f=>Math.abs(f.x-.5)+Math.max(0,f.y-.52,.5-f.y-f.h*3)*.55
  options.sort((a,b)=>cost(a.face)-cost(b.face))
- return {status:'single',...options[0]}
+ return {status:'single',...options[0],options}
 }
 
 export function choose(faces,reference){

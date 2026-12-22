@@ -1,10 +1,8 @@
 import {FilesetResolver,GestureRecognizer,ImageSegmenter} from '@mediapipe/tasks-vision'
-import {handTracks,observeHand,handMask} from './hands.js'
-import {followPlayer} from './continuity.js'
-import {onPart} from './visible.js'
+import {handScene,observeHand} from './hands.js'
 
-const update=handTracks()
-let segmenter,follow,previousHeight,lastLinked=-Infinity
+const scene=handScene()
+let segmenter
 function foreground({rgba,w,h}){
  if(!segmenter)return
  const mw=320,mh=Math.round(mw*h/w)
@@ -23,7 +21,7 @@ function foreground({rgba,w,h}){
 }
 
 function recognize(model,frame){
- const {rgba,w,h,time,version,reference,compact}=frame
+ const {rgba,w,h,compact}=frame
  function detect(image,left,top){
   const g=model.recognize(image)
   return g.landmarks.map((a,i)=>observeHand(frame,
@@ -42,30 +40,7 @@ function recognize(model,frame){
   }
   views=detect(new ImageData(crop,cw,ch),left,top)
  }
- const {linked,status}=update(views,time,version,Object.keys(reference))
- const single=views.length===1&&linked.length===1
- if(single)lastLinked=time
- const body=!compact&&(single||!views.length&&time-lastLinked<2200)?foreground(frame):null
- const poses=linked.map(t=>handMask(frame,t.last,t.target,body?.mask)).filter(Boolean)
- if(!body)follow?.reset()
- else{
-  if(previousHeight!==body.mh){
-   previousHeight=body.mh
-   follow=followPlayer(body.mw,body.mh)
-  }
-  const anchor=poses[0]?.body?poses[0].anchor:null
-  // A lowered hand can leave a visible sleeve or torso. Confirm the same
-  // attached subject twice before attempting short, local texture flow.
-  const continuation=follow.observe({...body,hand:true,face:anchor,faces:views.length,
-   target:poses[0]?.target,time,version})
-  if(!views.length&&continuation.matched)return continuation
- }
- if(!linked.length)return {status}
- if(!poses.length)return {status:'search'}
- const dist=a=>Math.hypot(a.anchor.x-.5,(a.anchor.y-.5)*h/w)
- const centered=poses.filter(p=>onPart(p,.5,.5))
- if(centered.length>1)return {status:'conflict'}
- return centered[0]||poses.sort((a,b)=>dist(a)-dist(b))[0]
+ return scene(frame,views,foreground)
 }
 
 async function start(){

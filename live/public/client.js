@@ -1,16 +1,17 @@
-import {cueState,matchingProtocol,handCue,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel} from './rules.js'
+import {cueState,matchingProtocol,handCue,canLink,host,teamNames,validTime,maxMinutes,modeTitle,enemies,teamStats,ranking,winner,timeLabel,roomCode,lobbyHint} from './rules.js'
 import {supplyStation} from './supply.js'
 import {onBadge} from './badge.js'
 import {damageCounter,drawAmount,combatMotion,drawPulse} from './combat.js'
 import {pulse,canCollect,fullHealth,profile,weapons,trigger,recoil,reloadTime} from './weapons.js'
 import {locationWatch} from './proximity.js'
-import {flights,visualBand,flightTime} from './flight.js'
+import {flights,visualBand,flightTime,trajectory} from './flight.js'
 import {observeScene} from './scene.js'
 import {onTorso} from './pose.mjs'
 import {effects} from './effects.js'
 import {soundBank} from './sound.js'
 import {range,drawPlate} from './range.js'
-import {createTracker,canTag} from './tracker.js';import {rig} from './view.js'
+import {createTracker,canTag,playersAt} from './tracker.js'
+import {rig} from './view.js'
 const $=id=>document.getElementById(id)
 const paths={rounds:'M7 18V7L10 2L13 7V18ZM6 21H14M16 9L18 5L20 9V18H16M15 21H21',aim:'M4 9V5h4m8 0h4v4m0 6v4h-4m-8 0H4v-4 M12 7a5 5 0 1 1-.01 0 M12 11v2',cross:'M5 5L19 19M19 5L5 19',pause:'M8 5V19 M16 5V19',arrow:'M4 12h16m-6-6 6 6-6 6',play:'M6 3v18l14-9Z',users:'M11 11a4 4 0 1 0-1 0Z M2 21v-2q0-5 8-5t8 5v2 M17 3q6 4 0 8 M19 15q4 1 3 6',code:'M4 4h16v16H4z M8 12h8 M12 8l4 4-4 4',sound:'M2 9h5l6-5v16l-6-5H2Z M16 8q4 4 0 8 M19 5q7 7 0 14',mute:'M2 9h5l6-5v16l-6-5H2Z M16 9l6 6m0-6-6 6',shield:'M12 2 3 6v7q2 6 9 9 7-3 9-9V6Z',reload:'M21 12a9 9 0 1 1-3-7l3 3 M21 2v6h-6',fire:'M12 4a8 8 0 1 1-.01 0M12 1v6m0 10v6M1 12h6m10 0h6M12 11v2'}
 const icon=id=>'<svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="'+paths[id]+'"/></svg>'
@@ -26,7 +27,7 @@ let cameraReady=false,drill=null,drag=null,pausedAt=0,gyro=false,startedFullscre
 const layer=$('rangeLayer'),plates=layer.getContext('2d')
 let pairing=null
 let room,preview=false,me,clock=0,epoch=0,seq=0,playing=false,paused=false,held=false,render,stream,tracker
-let hit,noticeUntil,reloadAt,sway=0,targets=[],lastHP,lastCountdown
+let hit,hitSeat,noticeUntil,reloadAt,sway=0,targets=[],lastHP,lastCountdown
 const spray=recoil(),inFlight=flights(arrive)
 let outdoor=false,lastLocationStatus=''
 const proximity=locationWatch(sample=>{
@@ -238,7 +239,16 @@ function leave(){
 }
 const consent='Use a private space with everyone’s consent. Face and body tracking runs on your phone. Camera images and face measurements stay on this phone and clear after play.'
 const badgeConsent='Wear your assigned badge with the complete square visible. Camera frames stay on your phone. Play in a clear, private space.'
-$('help').onclick=()=>popup('How to play','<p>Play in landscape. Create a room and share the code. Pick a time limit, teams or free for all, and one life or respawns. In Teams, tap a team name to switch sides.</p><p>'+consent+' Keep phones below your chin. When your name comes up, face the other cameras and follow your tilt cue. Everyone else keeps you centered.</p><p>Keep your aim on the visible player until the shot lands. The optional outdoor check uses both players’ locations to reject distant matches. It cannot identify a person. Amber TRACK means the camera can still see part of their body after losing their face. Aim at the visible part and hold Fire. If you lose the lock, bring their face back into view. Blue teammates are protected. Tap Aim on the left for sights. Tap the blue magazine or center it to restock. The pulse above Aim lands after two seconds. Keep your opponent in view. Tap Auto at the top right to switch to single shots. The circular arrow reloads. Pause opens the standings.</p><button id=ok class=hot>Got it</button>')||($('ok').onclick=leave)
+$('help').onclick=()=>{
+ popup('How to play',
+  '<p>Play in landscape with everyone’s consent. One host creates a room. Everyone else joins with its six-character code. Enable the camera on every phone. Each player sees their own view.</p>'+
+  '<p><b>Hand signal</b> · After Start, show both signs in order to each camera with the same hand. Repeat if lost.</p>'+
+  '<p><b>Face + body</b> · Link one player at a time. Keep phones below chin level and follow the tilt cue. <b>Badges</b> · Show your assigned square on your turn. Aim inside the printed pattern.</p>'+
+  '<p>Camera frames stay on the device. Keep the same visible opponent under the shot until it lands. Amber TRACK follows a visible detail. Allies are blue. Only confirmed damage shows a number.</p>'+
+  '<p>Hold Fire or tap Auto to switch to single shots. Tap Aim for sights, the circular arrow to reload, or the blue magazine to restock. Pause opens the standings.</p>'+
+  '<button id=ok class=hot>Got it</button>')
+ $('ok').onclick=leave
+}
 let socket=null,session='',retryTimer=0,attempts=0,activeCode=''
 function drop(){
  clearTimeout(retryTimer)
@@ -249,7 +259,7 @@ function drop(){
  }
 }
 function send(op,target,age,extra={}){
- if(socket?.readyState===1){
+ if(online&&socket?.readyState===1){
   const id=++seq
   const matching=op==='ready'?matchingProtocol(room?.tracking):undefined
   socket.send(JSON.stringify({...extra,op,target,seq:id,age,matching,roster:room?.roster,round:room?.start}))
@@ -258,8 +268,9 @@ function send(op,target,age,extra={}){
  else message('RECONNECTING')
 }
 async function rpc(body){
- activeCode=body.op==='create'?Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x%31]).join(''):body.code
- if(!/^[A-Z2-9]{6}$/.test(activeCode))return Promise.reject(Error('Enter a six-character code'))
+ if(!window.isSecureContext||!crypto.randomUUID)throw Error('Open this game over HTTPS in a current phone browser.')
+ activeCode=body.op==='create'?Array.from(crypto.getRandomValues(new Uint8Array(6)),x=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[x%31]).join(''):roomCode(body.code)
+ if(!activeCode)throw Error('Enter six letters or digits 2–9 from the host’s screen.')
  session=crypto.randomUUID()
  const token=epoch
  for(let n=0;;n++){
@@ -274,11 +285,16 @@ async function rpc(body){
 function connect(body){
  return new Promise((resolve,reject)=>{
   const ws=socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/ws?room='+activeCode)
-  let accepted=false
+  let accepted=false,watchdog
   const timer=setTimeout(()=>{if(!accepted)ws.close()},8500)
-  ws.onopen=()=>ws.send(JSON.stringify({...body,key:session}))
+  ws.onopen=()=>{if(socket===ws)ws.send(JSON.stringify({...body,key:session}))}
   ws.onmessage=e=>{
    if(socket!==ws)return
+   clearTimeout(watchdog)
+   watchdog=setTimeout(()=>{
+    if(socket!==ws||!accepted)return
+    socket=null;ws.close();reconnect()
+   },16000)
    const r=JSON.parse(e.data)
    if(r.outside){message('Outside play area · check location');return}
    if(r.error){
@@ -287,6 +303,7 @@ function connect(body){
      const err=Error(r.retry?'Room unavailable. Check the code or ask the host to open a new room.':r.error)
      err.retry=!!r.retry;reject(err)
     }
+    else if(r.error==='Session expired'){leave();popup('Session expired','<p>Join the room again from the lobby.</p>')}
     else error(r.error)
     return
    }
@@ -295,7 +312,7 @@ function connect(body){
    receive(r)
   }
   ws.onclose=e=>{
-   clearTimeout(timer)
+   clearTimeout(timer);clearTimeout(watchdog)
    if(socket!==ws)return
    if(!accepted){reject(Error('Could not reach the arena'));return}
    if(e.code===1000&&e.reason==='Left'){leave();return}
@@ -305,12 +322,23 @@ function connect(body){
 }
 function reconnect(){
  online=false;release();proximity.stop();inFlight.clear();unconfirmed=[];message('RECONNECTING')
+ tracker?.clear();targets=[]
+ if(room&&!room.start&&!room.linking)updateLobby()
  const token=epoch
  if(++attempts>9){leave();popup('Disconnected','<p>Session expired. Join a new room.</p>');return}
  retryTimer=setTimeout(async()=>{
   if(token!==epoch)return
-  try{const r=await connect({op:'join',name:nickname});if(token===epoch)receive(r)}
-  catch{if(token===epoch)reconnect()}
+  try{
+   const r=await connect({op:'join',resume:true})
+   if(token!==epoch)return
+   receive(r)
+   // Permission can finish while offline, or the ready packet can be lost.
+   if(room&&cameraReady&&!r.start&&!r.linking&&!me.ready)send('ready')
+  }catch(e){
+   if(token!==epoch)return
+   if(e.message==='Session expired'){leave();popup('Session expired','<p>Join the room again from the lobby.</p>');return}
+   reconnect()
+  }
  },Math.min(2500,400*attempts))
 }
 function receive(r){
@@ -323,8 +351,9 @@ function receive(r){
   return
  }
  if(!r.start){
-  if(old.start){seq=0;clearCombat();lobby();return}
+  if(old.start){seq=0;playing=paused=false;stopCamera();clearCombat();game.hidden=true;$('home').hidden=false;lobby();return}
   if(r.linking){
+   if(pairing&&old.roster!==r.roster){endPairing();tracker?.forget()}
    if(cameraReady&&!pairing)startPairing('group')
    return
   }
@@ -338,7 +367,7 @@ function receive(r){
    if(!paused){
     const tracked=targets.find(o=>o.player?.id===rival.id)
     sound.shot(true,tracked?.pan||0,rival.weapon)
-    if(tracked?.expires>=performance.now())fxShots.opponentShot(performance.now())
+    if(tracked?.expires>=performance.now())fxShots.opponentShot(performance.now(),rival.id)
    }
   }
   const before=old.players.find(q=>q.id===me.id)
@@ -350,11 +379,12 @@ function receive(r){
   }
   if(!paused&&me.blocked&&me.blocked!==before?.blocked){
    fxShots.confirm(me.blocked,'shield',performance.now())
+   message('SHIELD BLOCK',480)
    sound.play('plate',.32,{rate:1.27})
   }
   const impact=me.impact
   if(!paused&&impact&&impact.seq!==before?.impact?.seq&&damage.record(impact,r.t)){
-   hit=r.t
+   hit=r.t;hitSeat=impact.target
    fxShots.confirm(impact.shot,'player',performance.now())
    sound.play('armor',.46)
   }
@@ -383,7 +413,12 @@ function form(op,code=''){
  popup(create?'Create room':'Join room','<div class="roomFields"><label>Call sign<input maxlength=12 id=name placeholder="Optional"></label>'+(create?trackingField:'<label>Room code<input id=code maxlength=6 autocapitalize=characters placeholder="6 characters"></label>')+'</div>'+(create?settings():'<p>Enter the code shown on the host’s screen.</p>')+loadout()+'<button class=hot id=go>'+(create?'Open lobby':'Join room')+' →</button>')
  setupLoadout()
  $('name').value=nickname
- if($('code'))$('code').value=code
+ if($('code')){
+  $('code').maxLength=12
+  $('code').value=code
+  $('code').oninput=e=>{e.target.value=e.target.value.toUpperCase().replace(/[\s-]/g,'')}
+  $('code').onkeydown=e=>{if(e.key==='Enter')$('go').click()}
+ }
  $('go').onclick=async()=>{
   const config=create?readSettings():{}
   if(!config)return
@@ -391,11 +426,13 @@ function form(op,code=''){
   nickname=$('name').value.replace(/[^a-z0-9 _-]/gi,'')
   try{localStorage.realmName=nickname}catch{}
   $('go').disabled=true;lockLoadout(true)
+  $('go').textContent=create?'Creating room…':'Joining room…'
+  $('error').textContent=''
   try{
    const r=await rpc({op,name:nickname,weapon:gun.id,...config,tracking:$('tracking')?.value,code:$('code')?.value.trim().toUpperCase()})
    if(epoch!==token)return
    room=r;clock=r.t-Date.now();me=r.players.find(p=>p.id===r.me);lobby()
-  }catch(e){if(token===epoch){error(e.message);$('go').disabled=false;lockLoadout(false)}}
+  }catch(e){if(token===epoch){error(e.message);$('go').textContent='Try again';$('go').disabled=false;lockLoadout(false)}}
  }
 }
 $('create').onclick=()=>form('create');$('join').onclick=()=>form('join')
@@ -449,8 +486,7 @@ function updateLobby(){
   }else send('team',selected.id)
  }
  const instructions=hands?'Show '+handCue(me.id)+' to each camera. Hold each sign for 1 second with the same hand. Repeat if lost. Frames stay on this phone. Play privately with consent.':badges?'Your badge is '+me.id+'. '+badgeConsent:consent
- const roomWarning=mine&&room.temporary&&room.minutes>=5
- $('rule').textContent=cameraReady&&roomWarning&&!hands?'Temporary room. Long matches may disconnect. Change the timer in Rules.':instructions
+ $('rule').textContent=instructions+(room.temporary?' Temporary room · joins can fail across servers.':'')
  if(room.station){
   const link=document.createElement('a')
   link.textContent=' Print one shared supply station'
@@ -459,10 +495,11 @@ function updateLobby(){
  }
  $('link').textContent=hands?'Start match':badges?'Link badges':'Link players'
  $('ready').hidden=cameraReady
+ $('configure').disabled=!online
  $('configure').hidden=!mine
  $('link').hidden=!mine||!cameraReady
  $('link').disabled=!online||!canLink(room)
- $('wait').textContent=!online?'Reconnecting…':room.players.length<2?'Invite friends using the code above.':!room.players.every(q=>q.ready)?'Everyone must enable their camera.':!canLink(room)?'Tap a team name to move a player to the other team.':hands?(mine?'All ready. Start when everyone has joined.':'Waiting for the host to start.'):mine?'All ready. Link players when everyone has joined.':'Waiting for the host to link players.'
+ $('wait').textContent=lobbyHint(room,online,cameraReady)
 }
 $('train').onclick=practiceMenu
 function practiceMenu(){
@@ -768,7 +805,7 @@ function begin(){
  const hands=!preview&&!drill&&room?.tracking==='hands'
  if(!preview&&tracker)tracker.play(hands?me.links:[])
  $('handCue').hidden=!hands
- $('handCue').textContent=hands?'Your signal  ·  '+handCue(me.id):''
+ $('handCue').textContent=hands?'Show  ·  '+handCue(me.id):''
  if(drill){
   clock=0;me=Object.assign(drill.state,{hp:fullHealth,next:0,shield:0})
   room={players:[me],start:me.start,end:me.end,mode:'range'}
@@ -787,6 +824,7 @@ function begin(){
  $('game').dataset.weapon=gun.id
  $('capacity').textContent='/'+gun.capacity
  $('damage').style.opacity='0'
+ hitSeat=null
  $('ammoCue').hidden=true
  $('weaponName').textContent=gun.name
  $('aim').hidden=!render
@@ -967,13 +1005,14 @@ function hurt(){
  clearHurt=setTimeout(()=>{overlay.style.transition='opacity .58s';overlay.style.opacity='0'},90)
  sound.play('armor',.69);navigator.vibrate?.(30)
 }
-function arrive({x,y,data}){
+function arrive(shot){
  if(!ready()||!online||document.hidden||w<h||!hasCamera())return
- const {id,target,index}=data
+ const {delay,due,data}=shot
+ const {id,target,index,launch,round,roster}=data
+ const {x,y}=trajectory({x:0,y:0},shot,delay,delay)
  const tx=.5+x*h/w,ty=.5+y
- const tag=target&&tx>0&&tx<1&&ty>0&&ty<1?tracker?.tag(cam,w,h,tx,ty):null
- const verified=!!tag&&tag.target===target
  if(drill){
+  const verified=!!target&&tracker?.tag(cam,w,h,tx,ty)?.target===target
   const t=now(),result=drill.resolve(t,{x,y},verified,index)
   if(result.points){
    hit=t
@@ -984,10 +1023,11 @@ function arrive({x,y,data}){
   }
   return
  }
- if(!verified)return
- const rival=room.players.find(q=>q.id===target)
- if(!rival?.hp||!enemies(room,me,rival))return
- send('impact',target,tag.age,{shot:id})
+ tracker?.impact(cam,w,h,tx,ty,due,launch,age=>{
+  if(!ready()||!online||document.hidden||!hasCamera()||room.start!==round||room.roster!==roster)return
+  const rival=room.players.find(q=>q.id===target)
+  if(rival?.hp&&enemies(room,me,rival))send('impact',target,age,{shot:id})
+ })
 }
 let practiceHits=0
 function shoot(stamp){
@@ -998,6 +1038,7 @@ function shoot(stamp){
  }
  if(drill)drill.tick(t)
  if(me.reload||reloadAt||!ammoLeft()||throwing(t))return false
+ updateScene()
  const sight=ads*ads*(3-2*ads)
  const ray=spray.sample(stamp,sight)
  // Sample the exact pre-recoil ray, then spend ammunition at launch.
@@ -1015,10 +1056,11 @@ function shoot(stamp){
   if(!id)return false
   unconfirmed.push(id)
  }
- if(target||drill)inFlight.launch(ray,delay,{id,target,index:me.index})
+ const at=performance.now()
+ if(target||drill)inFlight.launch(ray,delay,{id,target,index:me.index,launch:tag,round:room.start,roster:room.roster},updateScene)
  spray.tap(stamp,gun)
  pendingShot=true
- fxShots.fire(id,sight,ray,gun.id,delay,stamp)
+ fxShots.fire(id,sight,ray,gun.id,delay,at)
  sound.shot(false,0,gun.id)
  if(stamp-lastHaptic>=112){
   lastHaptic=stamp;navigator.vibrate?.(gun.id==='v9'?5:8)
@@ -1044,7 +1086,7 @@ $('shield').onpointerdown=shield;$('reload').onpointerdown=reload
   if(e.pointerId===fireInput)release()
  }
 }
-window.addEventListener('pagehide',()=>{inFlight.clear();proximity.stop()})
+window.addEventListener('pagehide',()=>{inFlight.clear();tracker?.clear();release();proximity.stop()})
 window.addEventListener('blur',()=>{inFlight.clear();release();tracker?.clear();targets=[]})
 document.addEventListener('visibilitychange',()=>{
  release();tracker?.clear();targets=[]
@@ -1132,7 +1174,13 @@ function showTracking(status){
 function renderPlayers(t,ray){
  targets=[]
  if(h>w){release();tracker?.clear();return}
- const a=tracker?.sample(cam,w,h)||{status:'failed'}
+ const sample=tracker?.sample(cam,w,h)||{status:'failed'}
+ const overlaps=ray?playersAt(sample,.5+ray.x*h/w,.5+ray.y):[]
+ if(overlaps.length>1){showTracking('multiple');return}
+ const underSight=overlaps[0]
+ const a=underSight&&underSight!==sample&&underSight.move?
+  {...underSight,x:underSight.x+underSight.move.x,hipX:underSight.hipX+underSight.move.x,
+   y:underSight.y+underSight.move.y,bottom:underSight.bottom+underSight.move.y}:underSight||sample
  const local=preview||drill?.friend
  const p=local?null:room.players.find(q=>q.id===a.target)
  const ally=p&&!enemies(room,me,p)
@@ -1147,7 +1195,7 @@ function renderPlayers(t,ray){
  const labelY=Math.max(58,y-13)
  const central=Math.abs(tagX-w*.5-h*.066)<50+h*.08
  const tagY=central&&labelY>h*.29&&labelY<h*.55+20?h*.29:labelY
- const color=ally?'#74baff':p?.shield>t?'#72ebff':!preview&&t-hit<150?'#ff9f52':a.follow?'#ffce78':'#41e3af'
+ const color=ally?'#74baff':p?.shield>t?'#72ebff':!preview&&t-hit<150&&(drill||hitSeat===p?.id)?'#ff9f52':a.follow?'#ffce78':'#41e3af'
  ctx.save()
  // Bracket just the measured region. Avoid covering the player's movement.
  const length=Math.min(13,Math.max(4,a.width*w*.21),(bottom-y)*.42)
@@ -1171,14 +1219,14 @@ function renderPlayers(t,ray){
  ctx.fillStyle=color;ctx.fillRect(-48,-19,2,20)
  ctx.font='bold 14px Barlow';ctx.textAlign='center';ctx.fillStyle='white'
  const name=preview?(a.partial?'PARTIAL VIEW':'PERSON IN VIEW'):drill?.friend?'FRIEND':ally?'ALLY · '+p.name:p.name
- const mode=a.hand&&!a.body?' · HAND':a.follow?' · TRACK':a.faceOnly?' · FACE ONLY':''
+ const mode=p?.shield>t?' · SHIELD':a.hand&&!a.body?' · HAND':a.follow?' · TRACK':a.faceOnly?' · FACE ONLY':''
  ctx.fillText(name.toUpperCase()+mode,0,-4,87)
  ctx.fillStyle=color;if(!local)ctx.fillRect(-48,1,96*p.hp/fullHealth,2)
  ctx.restore()
  if(preview)return
  if(!local)fxShots.opponent(ctx,performance.now(),a,w,h)
  targets=[targetFor(a,p,ray)]
- if(ally)targets[0].inside=false
+ if(ally||!underSight)targets[0].inside=false
 }
 async function landscape(){
  if(!matchMedia('(pointer:coarse)').matches)return
@@ -1194,6 +1242,13 @@ async function landscape(){
 $('rotateStart').onclick=landscape
 window.addEventListener('orientationchange',()=>{release();setTimeout(resize,320)})
 
+function updateScene(){
+ const step=scene.read(cam,w,h,performance.now())
+ if(!step)return
+ const {dx,dy}=step
+ if(drill&&!drill.friend&&!drag)drill.aim(dx,dy)
+ fxShots.move(dx,dy);inFlight.move(dx,dy);motion.move(dx,dy);nudge(dx,dy)
+}
 function draw(t){
  ctx.clearRect(0,0,w,h)
  const stamp=performance.now()
@@ -1210,12 +1265,7 @@ function draw(t){
  if(!active)aim(false)
  const fade=Math.exp(-dt/108)
  sway*=fade;pitch*=fade
- const step=scene.read(cam,w,h,stamp)
- if(step){
-  const {dx,dy}=step
-  if(drill&&!drill.friend&&!drag)drill.aim(dx,dy)
-  fxShots.move(dx,dy);inFlight.move(dx,dy);motion.move(dx,dy);nudge(dx,dy)
- }
+ updateScene()
  inFlight.flush()
  const destination=aiming&&!reloadAt?1:0
  ads+=Math.sign(destination-ads)*Math.min(Math.abs(destination-ads),dt/(aiming?gun.raise:115))
@@ -1245,10 +1295,6 @@ function draw(t){
    ctx.save();ctx.translate(cx,cy);ctx.rotate(i*Math.PI/2)
    ctx.globalAlpha=(1-sight)*.88
    line(5+kick*6,0,10+kick*6,0,color,1.55)
-   if(t-hit>=22&&t-hit<145){
-    ctx.globalAlpha=Math.min(1,(170-(t-hit))/56)
-    ctx.rotate(.785);line(6,0,15,0,'#fff',2.2)
-   }
    ctx.restore()
   }
   if(sight>.88&&gun.id!=='p17'){
@@ -1257,7 +1303,9 @@ function draw(t){
   }else circle(cx,cy,1.35,color)
  }
  ctx.restore()
- drawAmount(ctx,w,h,damage.read(t))
+ const confirmed=damage.read(t)
+ if(confirmed&&!drill)confirmed.name=room.players.find(q=>q.id===confirmed.target)?.name
+ drawAmount(ctx,w,h,confirmed)
  game.classList.toggle('protected',me.shield>t)
 }
 function frame(){

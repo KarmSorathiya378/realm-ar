@@ -3,6 +3,7 @@ import {crop} from './scene.js'
 import {acquire,duplicate,freshAge,maxAge,stillVisible,faceShift} from './player.js'
 import {onTorso} from './pose.mjs'
 import {badgeMaxAge,onBadge} from './badge.js'
+import {impactWindow} from './flight.js'
 
 export function canTag(observation,now){
  return observation?.status==='single'&&Number.isFinite(observation.expires)&&observation.expires>=now
@@ -40,7 +41,20 @@ export function filterPose(){
  }
 }
 
-// Use one inference at a time, with no queue of stale camera frames.
+// Query the actual ray, including recoil. An ally or a second opponent
+// sharing the pixel makes it unusable, even if the first candidate matches.
+export function playersAt(pose,x,y){
+ if(pose?.status!=='single'||!pose.matched||!(x>0&&x<1&&y>0&&y<1))return []
+ return [pose,...(pose.others||[])].filter(p=>p.matched&&p.status==='single'&&
+  (p.corners?onBadge(p.corners,x,y):p.mask&&onTorso(p,x,y)))
+}
+export function playerAt(pose,x,y){
+ const hits=playersAt(pose,x,y)
+ return hits.length===1?hits[0]:null
+}
+const frameNumber=video=>video.getVideoPlaybackQuality?.().totalVideoFrames||video.currentTime
+
+// Use one inference at a time. Only a shot can reserve the next frame.
 // On worker failure, discard all observations and start a lighter worker.
 export function createTracker(matching=false,badges=false,hands=false){
  const limit=hands?handMaxAge:badges?badgeMaxAge:maxAge
@@ -52,6 +66,7 @@ export function createTracker(matching=false,badges=false,hands=false){
  let book=Object.create(null),badgeSince=-Infinity
  const surface=()=>document.createElement('canvas')
  let saved=surface(),queued=surface()
+ let deferred=null,checks=[],sourceFrame,locks=new Map()
  const patch=surface(),windowCanvas=surface()
  windowCanvas.width=windowCanvas.height=41
  const pixels=windowCanvas.getContext('2d',{willReadFrequently:true})
@@ -59,6 +74,7 @@ export function createTracker(matching=false,badges=false,hands=false){
  const lens=patch.getContext('2d',{willReadFrequently:true})
  const loaded=new Promise((ok,no)=>{accept=ok;reject=no})
  function clear(){
+  deferred=null;checks=[];locks.clear()
   version++;process=filterPose();collect=acquire(direction);previousFrame=-1;badgeSince=-Infinity
   if(matching){saved.width=queued.width=canvas.width=patch.width=windowCanvas.width=0;patch.width=11;windowCanvas.width=41}
   if(ready)status={status:'search'}
@@ -70,6 +86,7 @@ export function createTracker(matching=false,badges=false,hands=false){
  }
  function fail(){
   if(stopped)return
+  clear()
   dispose()
   if(retries<2){
    retries++
@@ -137,11 +154,73 @@ export function createTracker(matching=false,badges=false,hands=false){
     if(status.matched)[saved,queued]=[queued,saved]
    }else status=process(delay>650?{status:'slow'}:data.pose,started)
    status.captured=started
+   if(matching){
+    const current=new Map()
+    if(status.matched&&status.status==='single'){
+     for(const p of [status,...(status.others||[])]){
+      p.captured=started
+      p.expires=started+Math.min(limit,p.validFor??limit)
+      current.set(p.target,locks.get(p.target)??seq)
+     }
+    }
+    locks=current
+    const requests=checks
+    checks=[]
+    for(const {x,y,launch,confirm} of requests){
+     const p=playerAt(status,x,y)
+     if(p&&p.target===launch.target&&p.expires>=performance.now()&&
+        locks.get(p.target)===launch.lock)confirm(Math.ceil(performance.now()-started))
+    }
+    if(deferred){
+     const next=deferred
+     deferred=null
+     if(performance.now()-next.time<limit){
+      try{submit(next)}catch{return fail()}
+     }
+    }
+   }
    // Leave diagnostic messages visible for slow scans, while the
    // timestamp on any playable observation remains the camera timestamp.
    if(status.status==='slow'){status.expires=performance.now()+1200;return}
-   status.expires=started+(matching?Math.min(limit,status.validFor??limit):Math.min(730,Math.max(290,delay*2.2+80)))
+   status.expires=status.captured+(matching?Math.min(limit,status.validFor??limit):Math.min(730,Math.max(290,delay*2.2+80)))
   }
+ }
+ function submit({image,time,frame,media,requests}){
+  const w=image.width,h=image.height,rgba=image.data
+  if(queued.width!==w||queued.height!==h){queued.width=w;queued.height=h}
+  queued.getContext('2d',{willReadFrequently:true}).putImageData(image,0,0)
+  checks=requests;sourceFrame=frame
+  job=version;started=time;previousFrame=media;running=true
+  worker.postMessage({rgba,w,h,version,time,seq:++seq,compact:reduced,reference,stage:'play'},[rgba.buffer])
+ }
+ // Freeze the local camera crop at the deadline, not when inference or
+ // the network catches up. Never let a later frame replace this sample.
+ function impact(video,w,h,x,y,due,launch,confirm){
+  const time=performance.now(),frame=frameNumber(video)
+  if(!reference||!ready||document.hidden||video.paused||video.readyState<2||
+     !launch?.target||!launch.lock||locks.get(launch.target)!==launch.lock||!(frame>launch.frame)||
+     !(time>=due&&time-due<=impactWindow)||!canvas.width)return
+  const request={x,y,launch,confirm}
+  if(sourceFrame===frame){
+   if(Math.abs(started-due)>impactWindow)return
+   if(running)checks.push(request)
+   else{
+    const p=playerAt(status,x,y)
+    if(p?.target===launch.target&&canTag(p,time))confirm(Math.ceil(time-started))
+   }
+   return
+  }
+  if(deferred){
+   if(deferred.frame===frame&&Math.abs(deferred.time-due)<=impactWindow)deferred.requests.push(request)
+   return
+  }
+  try{
+   ctx.drawImage(video,...crop(video,w,h),0,0,canvas.width,canvas.height)
+   const image=ctx.getImageData(0,0,canvas.width,canvas.height)
+   const next={image,time,frame,media:video.currentTime,requests:[request]}
+   if(running)deferred=next
+   else submit(next)
+  }catch{fail()}
  }
  function sample(video,w,h){
   const t=performance.now()
@@ -170,12 +249,19 @@ export function createTracker(matching=false,badges=false,hands=false){
      if(queued.width!==W||queued.height!==H){queued.width=W;queued.height=H}
      queued.getContext('2d',{willReadFrequently:true}).drawImage(canvas,0,0)
     }
-    job=version;started=t;previousFrame=video.currentTime;running=true
+    job=version;started=t;previousFrame=video.currentTime;running=true;sourceFrame=frameNumber(video)
     worker.postMessage({rgba,w:W,h:H,version,time:t,seq:++seq,compact,reference,badgeTarget:badges&&enroll?target:null,stage:enroll?status.status:'play',tilt:enroll?direction:0},[rgba.buffer])
    }catch{fail()}
   }
-  if(status.expires<t)status={status:'search'}
+  if(status.expires<t&&!status.others?.some(p=>canTag(p,t)))status={status:'search'}
   if(!status.matched)return status
+  if(status.others?.length){
+   for(const p of status.others){
+    if(!badges&&!p.follow&&(!hands||!p.body)&&p.frame!==video.currentTime){
+     p.frame=video.currentTime;p.move=translation(video,w,h,p.anchor||p.head)
+    }
+   }
+  }
   const f=status.anchor||status.head
   if(!f)return {status:'search'}
   if(!badges&&!status.follow&&(!hands||!status.body)&&status.frame!==video.currentTime){
@@ -184,11 +270,16 @@ export function createTracker(matching=false,badges=false,hands=false){
   }
   const dx=status.move?.x||0,dy=status.move?.y||0
   if(hands&&t-status.captured>handFreshAge){
-   // Under load only keep an older observation if both the center and
-   // surrounding palm still align on the CURRENT camera frame.
-   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,true,dx,dy)||
-      !compare(video,w,h,f.x,f.y,f.w*1.4,f.h*1.4,true,true,dx,dy)){
-    status={status:'search'};return status
+   // Recoil can put any hand under the sight. Expire each failed patch
+   // independently, retaining its mask only to veto overlapping shots.
+   for(const p of [status,...(status.others||[])]){
+    if(!canTag(p,t))continue
+    const a=p.anchor||p.head,mx=p.move?.x||0,my=p.move?.y||0
+    if(!a||!compare(video,w,h,a.x,a.y,a.w*.84,a.h*.84,true,true,mx,my)||
+       !compare(video,w,h,a.x,a.y,a.w*1.4,a.h*1.4,true,true,mx,my)){
+     p.expires=-Infinity
+     locks.delete(p.target)
+    }
    }
   }else if(!hands&&t-status.captured>freshAge&&(!status.checked||t-status.checked>=60)){
    status.checked=t
@@ -225,9 +316,8 @@ export function createTracker(matching=false,badges=false,hands=false){
   }catch{return false}
  }
  function tag(video,w,h,x,y){
-  const a=sample(video,w,h)
-  if(!reference||!a.matched||!(a.head||a.anchor)||!canTag(a,performance.now()))return null
-  if(!(badges?onBadge(a.corners,x,y):onTorso(a,x,y)))return null
+  const a=playerAt(sample(video,w,h),x,y)
+  if(!a||!reference||!(a.head||a.anchor)||!canTag(a,performance.now()))return null
   // Use the same resampling for the original and live badge pixels.
   // A high-contrast grid can otherwise alias differently in the two crops.
   if(badges){
@@ -239,7 +329,8 @@ export function createTracker(matching=false,badges=false,hands=false){
   if(!compare(video,w,h,f.x,f.y,f.w*.84,f.h*.84,true,strict,dx,dy))return null
   if(!compare(video,w,h,x-dx,y-dy,.034*h/w,.034,false,strict,dx,dy))return null
   const age=Math.ceil(performance.now()-a.captured)
-  return age>=0&&age<=limit?{age,target:a.target,headHeight:!badges&&!a.follow?a.head?.h:undefined}:null
+  return age>=0&&age<=limit?{age,target:a.target,headHeight:!badges&&!a.follow?a.head?.h:undefined,
+   frame:frameNumber(video),lock:locks.get(a.target)}:null
  }
  function restart(){
   if(stopped)return
@@ -252,7 +343,7 @@ export function createTracker(matching=false,badges=false,hands=false){
   book=Object.create(null);reference=null;enroll=false;direction=0;clear()
  }
  start()
- return {sample,clear,loaded,tag,forget,restart,
+ return {sample,clear,loaded,tag,impact,forget,restart,
   hit(...args){return tag(...args)?.age??null},
   enroll(id='Friend',tilt=0){
    if(!badges&&(!tilt||id==='Friend'))forget()

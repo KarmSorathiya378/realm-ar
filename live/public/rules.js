@@ -13,6 +13,20 @@ export const handCue=id=>handSigns(id).map(handLabel).join(' → ')
 export const matchingProtocol=mode=>mode==='hands'?handProtocol:mode==='badges'?badgeProtocol:protocol
 export const enemies=(r,a,b)=>!!(a&&b&&a.id!==b.id&&(!r.teams||a.team!==b.team))
 export const validTime=n=>Number.isInteger(n)&&n>=1&&n<=maxMinutes
+export function roomCode(input){
+ const code=String(input??'').replace(/[\s-]/g,'').toUpperCase()
+ return /^[A-Z2-9]{6}$/.test(code)?code:null
+}
+export function lobbyHint(r,online,cameraReady){
+ if(!online)return 'Reconnecting to room…'
+ if(cameraReady&&!r.players.find(p=>p.id===r.me)?.ready)return 'Confirming your camera with the host…'
+ if(r.players.length<2)return 'Invite another player with the code above.'
+ const waiting=r.players.filter(p=>!p.ready)
+ if(waiting.length)return 'Waiting for cameras · '+waiting.map(p=>p.name).join(', ')
+ if(!canLink(r))return 'Move a player to the other team to start.'
+ if(!host(r))return 'Waiting for '+r.players[0].name+' to '+(r.tracking==='hands'?'start.':'link players.')
+ return r.tracking==='hands'?'Start, then show your signal to each camera.':'Link players, then start the match.'
+}
 export const modeTitle=r=>(r.teams?'Teams':'Free for all')+' · '+(r.mode==='royale'?'One life':'Respawns')
 export const host=r=>r.players[0]?.id===r.me
 export const canLink=r=>r.players.length>=2&&r.players.every(p=>p.ready)&&(!r.teams||new Set(r.players.map(p=>p.team)).size===2)

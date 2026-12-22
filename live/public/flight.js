@@ -9,19 +9,30 @@ export function flightTime(gun,band){
  if(!Number.isInteger(band)||band<0||band>2)return null
  return durations[gun.id][band]
 }
+// Straight line at constant forward speed towards the estimated range
+// plane. Vertical acceleration is in screen heights/s², not metres/s².
+// Use the same curve for the tracer and the collision point.
+export function trajectory(origin,ray,elapsed,duration){
+ const u=Math.min(1,Math.max(0,elapsed/duration))
+ return {x:origin.x+(ray.x-origin.x)*u,
+  y:origin.y+(ray.y-origin.y)*u+.5*.85*(duration*u/1000)**2}
+}
+export const impactWindow=50
+export const networkGrace=550
 // Keep one pending ray per launch. Subsequent recoil and aim changes cannot
 // steer earlier shots. Only scene motion changes their projection.
 export function flights(arrive,clock=()=>performance.now(),later=setTimeout,cancel=clearTimeout){
  const active=new Set()
- function launch(ray,delay,data){
-  const shot={x:ray.x,y:ray.y,data,due:clock()+delay}
+ function launch(ray,delay,data,refresh){
+  const shot={x:ray.x,y:ray.y,data,delay,due:clock()+delay}
   active.add(shot)
   function finish(){
    if(!active.has(shot))return
    const dt=clock()-shot.due
    if(dt<0){shot.timer=later(finish,Math.ceil(-dt));return}
+   if(dt<=impactWindow)refresh?.()
    active.delete(shot)
-   if(dt<=260)arrive(shot)
+   if(clock()-shot.due<=impactWindow)arrive(shot)
   }
   shot.finish=finish
   shot.timer=later(finish,delay)

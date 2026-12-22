@@ -45,7 +45,11 @@ Use **Inspect** in Loadout to rotate a weapon by dragging or pressing the arrow 
 
 A player starts with 350 HP. Damage numbers add up for consecutive confirmed hits on the same player. Practice displays points instead. The [weapon table](live/public/weapons.js) controls the local and multiplayer timings.
 
-Rounds leave the weapon immediately. Their travel time varies by weapon and the apparent size of the linked face. The P17 takes 56, 88 or 135 ms, the R7 takes 42, 67 or 108 ms and the V9 takes 50, 82 or 124 ms. A tracked hand, body patch or badge uses the middle timing. Practice plates move during flight. In multiplayer, a hit needs the same visible opponent at launch and arrival. The server checks the reserved shot and applies protection at arrival. Device and network delays can add time before you see the damage.
+Rounds leave the weapon immediately. Their travel time varies by weapon and the apparent size of the linked face. The P17 takes 56, 88 or 135 ms, the R7 takes 42, 67 or 108 ms and the V9 takes 50, 82 or 124 ms. A tracked hand, body patch or badge uses the middle timing. Practice plates move during flight.
+
+In multiplayer the shooter needs one linked opponent under the shot at launch and the same opponent at its projected landing point. Keep the player visible until the shot lands. The marker appears at the landing point after confirmation. Damage numbers include the opponent’s name. A shield block has its own cue. A miss still costs ammunition.
+
+See [how room recovery, collision timing and phone checks work](live/PLAYER-MATCHING.md#room-recovery-and-shot-timing).
 
 See the [research, timing comparison and test procedure](live/HANDLING.md).
 

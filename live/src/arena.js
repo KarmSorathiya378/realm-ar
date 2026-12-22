@@ -155,7 +155,16 @@ export function createArena({url=process.env.REDIS_URL||process.env.KV_URL,serve
    next.then(()=>{if(writes.get(channel)===next)writes.delete(channel)})
   }
   const joinTimer=setTimeout(()=>{if(!client.active)ws.close(1008)},12000)
-  const pulse=setInterval(()=>{if(client.active&&ws.readyState===1)client.queue({op:'tick'})},5500)
+  // Stop refreshing a seat when a phone silently loses its network.
+  // Browser WebSockets answer ping automatically, even without game input.
+  let pong=Date.now()
+  ws.on('pong',()=>{pong=Date.now()})
+  const pulse=setInterval(()=>{
+   if(!client.active||ws.readyState!==1)return
+   if(Date.now()-pong>15000){ws.terminate();return}
+   ws.ping()
+   client.queue({op:'tick'})
+  },5500)
   ws.on('error',()=>ws.terminate())
   ws.on('close',()=>{
    forgetFix(client).catch(()=>{})

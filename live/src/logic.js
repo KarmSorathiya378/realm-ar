@@ -1,11 +1,11 @@
 import {fullHealth,profile,stock,canCollect,collect,startReload,pulse,eligible,advance} from '../public/weapons.js'
-import {flightTime} from '../public/flight.js'
+import {flightTime,networkGrace} from '../public/flight.js'
 import {maxAge} from '../public/player.js'
 import {seats,matchingProtocol,handMaxAge,validTime,enemies,canLink,winner} from '../public/rules.js'
 import {badgeMaxAge,stationAge} from '../public/badge.js'
 export const meta={game:'REALM AR',minPlayers:2,maxPlayers:seats.length}
 function spawn(p){
- return {...p,...stock(),hp:fullHealth,pending:[],blocked:0,impact:null,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
+ return {...p,...stock(),hp:fullHealth,pending:[],blocked:0,impact:null,score:0,deaths:0,ammo:profile(p.weapon).capacity,reload:0,last:0,due:0,shield:0,shieldAt:0,next:0,respawn:0,shot:0,seq:0,streak:0,by:null}
 }
 export function setup(players){
  return {mode:'duel',minutes:3,teams:false,station:false,restockAt:0,points:[0,0],roster:0,linking:false,focus:null,tilt:0,
@@ -24,6 +24,7 @@ export function validateAction(r,id,a){
  }
  if(!p&&a.op==='join'){
   if(!r.players.length)return no('Room not found')
+  if(a.resume)return no('Session expired')
   if(!lobby)return no('Roster locked. Ask the host to reopen the lobby.')
   if(r.players.length>=seats.length)return no('Room full')
   return yes
@@ -57,7 +58,7 @@ export function validateAction(r,id,a){
  const impact=a.op==='impact'
  if(impact){
   const shot=p.pending?.find(v=>v.id===a.shot&&v.target===a.target)
-  if(!shot||a.t<shot.due||a.t>shot.due+550)return no('Inactive')
+  if(!shot||a.t<shot.due||a.t>shot.due+networkGrace)return no('Inactive')
  }
  const cycling=p.reload>0&&a.t<p.reload
  const ammo=p.reload&&!cycling?gun.capacity:p.ammo
@@ -147,13 +148,13 @@ export function applyAction(state,id,a){
  }
  if(r.start&&!r.done){
   for(const q of r.players){
-   q.pending=(q.pending||[]).filter(s=>t<=s.due+550&&r.players.some(v=>v.id===s.target&&v.hp))
+   q.pending=(q.pending||[]).filter(s=>t<=s.due+networkGrace&&r.players.some(v=>v.id===s.target&&v.hp))
    if(q.reload&&t>=q.reload){q.reload=0;q.ammo=profile(q.weapon).capacity}
    if(q.respawn&&t>=q.respawn){
-    Object.assign(q,stock());q.respawn=0;q.hp=fullHealth;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0;q.by=null
+    Object.assign(q,stock());q.respawn=0;q.hp=fullHealth;q.shieldAt=t;q.shield=t+1200;q.ammo=profile(q.weapon).capacity;q.reload=q.due=0;q.by=null
    }
   }
-  if(a.op==='shield'){p.shield=t+2300;p.next=t+10000;p.seq=a.seq}
+  if(a.op==='shield'){p.shieldAt=t;p.shield=t+2300;p.next=t+10000;p.seq=a.seq}
   const gun=profile(p?.weapon)
   if(a.op==='throw'){p.blastAt=t+pulse.fuse;p.throwAt=t;p.seq=a.seq}
   if(a.op==='collect'){collect(p,gun,t);if(r.station)r.restockAt=p.restock;p.seq=a.seq}
@@ -164,11 +165,15 @@ export function applyAction(state,id,a){
    if(!--p.ammo)startReload(p,gun,t)
   }
   if(a.op==='burst'){p.blastAt=0;p.seq=a.seq}
-  if(a.op==='impact')p.pending=p.pending.filter(v=>v.id!==a.shot)
   if(a.op==='impact'||a.op==='burst'){
+   // Late inference and packet jitter cannot move the collision across
+   // either edge of a shield. Only the server sets the shot deadline.
+   const at=a.op==='impact'?p.pending.find(v=>v.id===a.shot).due:t
+   if(a.op==='impact')p.pending=p.pending.filter(v=>v.id!==a.shot)
    const q=r.players.find(u=>u.id===a.target&&u!==p&&u.hp)
-   if(q&&!a.outside&&q.shield>t&&a.op==='impact')p.blocked=a.shot
-   if(q&&!a.outside&&q.shield<=t){
+   const protectedAtImpact=q&&(q.shieldAt||0)<=at&&at<q.shield
+   if(q&&!a.outside&&protectedAtImpact&&a.op==='impact')p.blocked=a.shot
+   if(q&&!a.outside&&!protectedAtImpact){
     const damage=Math.min(a.op==='burst'?pulse.damage:gun.damage,q.hp)
     p.impact={seq:(p.impact?.seq||0)+1,shot:a.op==='impact'?a.shot:a.seq,target:q.id,damage,t}
     q.hp-=damage

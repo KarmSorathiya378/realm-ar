@@ -34,7 +34,38 @@ A similar shirt could act like the linked player, particularly when only the bys
 6. A recently matched face can guide one of the alternating detail searches for 1.1 seconds when both the full frame and foreground pass are empty. Recheck the new frame against the original reference. The previous rectangle can never authorize damage.
 7. Reserve each shot at launch, resample its projected point at arrival, then check the same seat again. See [the implementation plan](ARENA-PLAN.md) for timing and the optional outdoor check.
 
-## Multiplayer validation
+## Room recovery and shot timing
+
+The active client is `live/public/client.js`. Each phone runs its own rear camera, local detector and weapon overlay. The WebSocket endpoint in `api/ws.js` uses `live/src/arena.js` for rooms and `live/src/logic.js` for rules. A host creates a room and every other phone joins that code on the same service. In-memory rooms are confined to one server instance. Separate instances need the existing shared room store.
+
+The lobby names the players still waiting for camera readiness. If camera permission or model loading finishes while offline, the client resends readiness after resuming its original seat. Unanswered WebSocket pings stop the server from keeping a disconnected seat alive indefinitely. A reconnect without the original seat fails. A page reload loses the in-memory session key and local identity references. The host may need to reopen the lobby. Hand signals must be repeated after a tracking reset.
+
+Previously a worker could discard every match except the one closest to screen center. Recoil and camera movement can put the shot on a different player. A delayed timer could also sample a much later view or reuse launch evidence. The updated multiplayer bullet path works as follows.
+
+1. Select a single visible mask or badge polygon at the pre-recoil shot point. Reject overlapping candidates. Reserve a shot against that seat with its weapon and range band. A trigger pull without a usable target consumes ammunition without reserving damage.
+2. Use the weapon’s game travel time and a small downward acceleration of 0.85 viewport heights per second squared. The tracer and collision share the same endpoint. Scene motion adjusts its screen projection. Later recoil cannot steer it. Only the estimated target plane has a collision test. This deliberately excludes leading a player who was outside the shot at launch.
+3. Check a newer camera frame within 50 ms of the local deadline. Reuse a scan of that frame if available. A busy detector can hold one extra local crop for inference. Drop excess requests that need another frame. A failed match, lost identity, wrong seat, overlap, expired result or missing frame cannot confirm damage. Movement is measured from the new visible region. There is no extrapolation across missing observations.
+4. The server starts its timer on receipt of the launch, buffers early confirmations, and accepts at most one matching impact up to 550 ms after its deadline. It checks the round, roster, team, life and tracking age. Shield coverage uses the server’s scheduled arrival time. Damage is committed in message order. A death or round end can invalidate an outstanding shot. There is no rewind of the entire match.
+
+The times and drop are game tuning. Browser playback counters and media time approximate frame availability. Neither supplies precise sensor exposure time or physical distance. The tracker can miss a person, confuse identities, drift with a pan or merge foreground pixels. Movement between frames, long inference and asymmetric network delay can produce missed or disputed hits. No shared 3D map, measured depth or wall geometry is available. The room trusts client reports of what was visible.
+
+Pixels, masks and face references stay on the observing phone. The shot messages carry seat, sequence, round, roster, timing band and observation age as applicable. The separate optional outdoor check sends a rounded location only when opted in. It can veto a hit and cannot establish identity.
+
+Run `node live/tests/collision.mjs` for a dependency-free simulation with synthetic masks and a controlled clock. For field validation, use two phones and then a third. Check the code and invite, concurrent camera readiness, interruption during permission, host migration, reconnect, rematch and each player’s independent view. Repeat with hand signals, face links and printed badges. Have one opponent sidestep during a burst while the other crosses behind. Compare the name on confirmed damage with HP on all screens. Check cover, allies, shield expiry, stationary and panning aim, and weak connections. Check safe-area spacing, sustained fire, empty and partial reloads, heat and battery on both iOS and Android. These checks need actual devices.
+
+## Wrong-player damage check
+
+In Hand signal mode, two similar hands can pass between scans without overlapping in either image. If the apparent position match disagrees with the palm texture and a nearby hand matches that texture, the camera drops the competing links. Repeat both signals to link again. A separate clear hand stays playable. Pixels shared with an unlinked hand are excluded. For 1.4 seconds after seeing multiple hands, the camera uses hand pixels alone to avoid assigning a merged body to the last visible hand. Older observations must pass the inner and surrounding palm checks for each target.
+
+The tests in `live/tests/hands.mjs` and `live/tests/collision.mjs` use synthetic observations. They cannot establish what happened in the reported match. Similar or poorly lit hands can still trade places without producing a detectable conflict.
+
+**Pending field check** — Use three consenting players on separate phones running the same build. Note the tracking mode, call signs and starting HP. Use free-for-all with shields off, then repeat in teams with an ally crossing the shot.
+
+1. Have both opponents signal to the shooter. Fire single shots at each in turn, then pan while firing a burst. Compare the intended player, the name shown on confirmed damage and the HP changes on all three phones.
+2. Cross slowly, then quickly between scans. Briefly hide one hand, then both. Try a shared silhouette and an unlinked hand over the sight. Ambiguous shots should do no damage. Repeat signals after a lost link and switch sides.
+3. Rotate the shooter. With a fourth phone, keep one target clear while the other two overlap. Verify the clear player alone can take damage. Record misses separately from wrong-player damage. Any HP loss on the wrong phone fails the check.
+
+## Earlier multiplayer validation
 
 The current tests exercise room capacity, host-only settings, a synchronized timer, six concurrent shooters, target identity, protected teammates, full-team swaps, one-life elimination, three-second respawns, host migration, disconnect, rejoin and rematch. The same room test ran on one in-memory server and two local server instances sharing Redis.
 

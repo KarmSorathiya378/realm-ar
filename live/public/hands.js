@@ -1,9 +1,10 @@
 import {handMaxAge,handSigns} from './rules.js'
-import {components} from './visible.js'
+import {components,onPart} from './visible.js'
+import {followPlayer,followWindow} from './continuity.js'
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 const mix=(a,b,f)=>({x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f})
-const gap=360,returnWindow=1400
+const gap=360,returnWindow=1400,maxStep=1.7
 const signals=new Set(['Thumb_Up','Victory','Closed_Fist'])
 
 // Landmarks and appearance live only in the dedicated worker. Keep a small
@@ -43,7 +44,7 @@ function compatible(t,v,time){
   if(!t.target&&t.first&&dt<=gap)return d<.7&&color<36
   return !!t.target&&d<.9&&scale>.78&&scale<1.3&&color<23&&samePatch(prev.patch,v.patch)
  }
- return d<Math.min(1.7,.64+dt*.006)&&color<64
+ return d<Math.min(maxStep,.64+dt*.006)&&color<64
 }
 
 // Require two distinct, sustained poses on the same continuously visible
@@ -72,7 +73,18 @@ export function handTracks(){
   if(generation!==version||time<=stamp)tracks=[]
   version=generation;stamp=time
   tracks=tracks.filter(t=>time-t.time<=returnWindow&&(!t.target||ids.includes(t.target)))
-  const candidates=views.map(v=>tracks.filter(t=>compatible(t,v,time)))
+  const candidates=views.map(v=>{
+   const matches=tracks.filter(t=>compatible(t,v,time))
+   // Two hands can trade places between frames. A nearby competing palm
+   // texture can veto a positional match, never create or redirect one.
+   if(matches.length===1&&tracks.length>1&&!samePatch(matches[0].last.patch,v.patch)){
+    for(const t of tracks){
+     if(t!==matches[0]&&time-t.time<=gap&&distance(t.last,v)<maxStep*Math.max(t.last.span,v.span)&&
+        samePatch(t.last.patch,v.patch))matches.push(t)
+    }
+   }
+   return matches
+  })
   // Crossing paths, duplicate seat signals and indistinguishable candidates
   // destroy the conflicting associations. Never guess the nearest player.
   const blocked=new Set(),used=new Set(),active=[]
@@ -80,7 +92,7 @@ export function handTracks(){
   for(let i=0;i<views.length;i++){
    const v=views[i],matches=candidates[i]
    if(matches.length>1||matches.some(t=>candidates.some((c,j)=>j!==i&&c.includes(t)))||
-      views.some(o=>o!==v&&distance(o,v)<1.1*Math.max(o.span,v.span))){
+      views.some((o,j)=>j!==i&&distance(o,v)<1.1*Math.max(o.span,v.span))){
     conflict=true
     for(const t of matches)blocked.add(t)
     continue
@@ -103,9 +115,51 @@ export function handTracks(){
  }
 }
 
+// Keep the worker's seat and mask decisions independent of detector order.
+export function handScene(){
+ const update=handTracks()
+ let follow,previousHeight,generation,lastLinked=-Infinity,lastCrowd=-Infinity
+ return (frame,views,foreground)=>{
+  const {time,version,reference,compact,w,h}=frame
+  if(version!==generation){
+   generation=version;lastLinked=lastCrowd=-Infinity;follow?.reset()
+  }
+  const {linked,status}=update(views,time,version,Object.keys(reference))
+  // Losing one detection doesn't make a merged silhouette safe to assign
+  // to the remaining hand. Stick to hand pixels through the return window.
+  if(views.length>1||status==='conflict')lastCrowd=time
+  const single=views.length===1&&linked.length===1
+  if(single)lastLinked=time
+  const body=!compact&&time-lastCrowd>returnWindow&&
+   (single||!views.length&&time-lastLinked<followWindow)?foreground(frame):null
+  // An unrelated conflict must not hide a clear third hand. Exclude any
+  // strokes shared with unassigned hands before exposing playable masks.
+  const excluded=linked.length?views.filter(v=>!linked.some(t=>t.last===v))
+   .map(v=>handMask(frame,v,null)).filter(Boolean):[]
+  const poses=linked.map(t=>handMask(frame,t.last,t.target,body?.mask,excluded)).filter(Boolean)
+  if(!body)follow?.reset()
+  else{
+   if(previousHeight!==body.mh){
+    previousHeight=body.mh
+    follow=followPlayer(body.mw,body.mh)
+   }
+   const anchor=poses[0]?.body?poses[0].anchor:null
+   // Confirm the same attached subject twice before following local texture.
+   const continuation=follow.observe({...body,hand:true,face:anchor,faces:views.length,
+    target:poses[0]?.target,time,version})
+   if(!views.length&&continuation.matched)return continuation
+  }
+  if(!linked.length)return {status}
+  if(!poses.length)return {status:'search'}
+  const dist=a=>Math.hypot(a.anchor.x-.5,(a.anchor.y-.5)*h/w)
+  poses.sort((a,b)=>Number(onPart(b,.5,.5))-Number(onPart(a,.5,.5))||dist(a)-dist(b))
+  return {...poses[0],others:poses.slice(1)}
+ }
+}
+
 // Paint narrow bones plus a solid palm. A bounding rectangle would also
 // award hits on empty space between fingers or on the wall behind a V.
-export function handMask(frame,v,target,foreground){
+export function handMask(frame,v,target,foreground,excluded=[]){
  const {w,h,rgba}=frame
  const mw=320,mh=Math.round(mw*h/w),sx=mw/w,sy=mh/h
  const mask=new Uint8Array(mw*mh),a=v.points
@@ -154,6 +208,7 @@ export function handMask(frame,v,target,foreground){
  }
  let left=mw,right=-1,top=mh,base=-1,count=0
  for(let i=0;i<mask.length;i++)if(mask[i]){
+  if(excluded.length&&excluded.some(p=>p.mask[i])){mask[i]=0;continue}
   const x=i%mw,y=Math.floor(i/mw)
   count++;left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);base=Math.max(base,y)
  }

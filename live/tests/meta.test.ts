@@ -1,6 +1,8 @@
-import {expect,it} from 'vitest'
+import {it} from 'node:test'
+import assert from 'node:assert/strict'
 import {meta,setup,viewFor} from '../src/logic.js'
-it('limits the room to two and protects session keys',()=>{
- expect(meta).toMatchObject({minPlayers:2,maxPlayers:2})
- expect(JSON.stringify(viewFor(setup(['secret']),'secret'))).not.toContain('secret')
+it('supports two to six players and protects session keys',()=>{
+ assert.equal(meta.minPlayers,2)
+ assert.equal(meta.maxPlayers,6)
+ assert.doesNotMatch(JSON.stringify(viewFor(setup(['secret','other-key']),'secret')),/secret|other-key/)
 })
